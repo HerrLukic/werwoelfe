@@ -375,7 +375,7 @@ function stepsFor(k,n){const ids=[];
   ids.push('vote');
  }
  return ids}
-function enterPhase(k,n){S.ph={k,n,i:0,ids:stepsFor(k,n)};S.dawnApplied=false;S.voted=false;if(k==='night'){S.night={charm:[],hadKlinge:S.ph.ids.includes('klinge')};log('Die Nacht beginnt')}else log(n===0?'Erster Tag beginnt':'Der Morgen bricht an')}
+function enterPhase(k,n){S.ph={k,n,i:0,ids:stepsFor(k,n)};S.dawnApplied=false;S.voteDone=false;S.dayVote=null;if(k==='night'){S.night={charm:[],hadKlinge:S.ph.ids.includes('klinge')};log('Die Nacht beginnt')}else log(n===0?'Erster Tag beginnt':'Der Morgen bricht an')}
 function nextStep(){act(()=>{const id=S.ph.ids[S.ph.i];if(id==='dawn'&&!S.dawnApplied)applyDawn();if(S.ph.i<S.ph.ids.length-1){S.ph.i++;return}if(S.ph.k==='night')enterPhase('day',S.ph.n);else enterPhase('night',S.ph.n+1)});closeSheet();window.scrollTo({top:0,behavior:'smooth'})}
 function prevStep(){if(S.ph.i>0)act(()=>S.ph.i--)}
 
@@ -396,7 +396,7 @@ function applyDawn(){const o=dawnCompute(),N=S.night;o.fx.forEach(f=>f());
  o.deaths.forEach(([id,c])=>kill(P(id),c));
  if(!o.deaths.length)log('Niemand ist in dieser Nacht gestorben');
  S.dawnApplied=true}
-function kill(p,cause){if(!p||!p.alive)return;p.alive=false;p.cause=cause;if(cause==='vote')S.voted=true;log(`${p.name} (${p.role?R[p.role].n:'Rolle unbekannt'}) ist ${CAUSE[cause]||cause}`);
+function kill(p,cause){if(!p||!p.alive)return;p.alive=false;p.cause=cause;if(cause==='vote'){S.voteDone=true;S.dayVote=null;p.voteDay=(S.ph||{n:0}).n}log(`${p.name} (${p.role?R[p.role].n:'Rolle unbekannt'}) ist ${CAUSE[cause]||cause}`);
  const ph=S.ph||{n:0};
  if(p.role==='engel'&&!S.winner){const night=['fressen','gbw','gift'].includes(cause)&&ph.n===1&&ph.k==='day',vote=cause==='vote'&&ph.n===firstDay()&&ph.k==='day';if(night||vote){S.winner='Der Engel gewinnt – er ist in der ersten Runde ausgeschieden!';log('Der Engel gewinnt')}}
  if(p.role==='ritter'&&(cause==='fressen'||cause==='gbw')){S.ritterPending=p.id;log('Die rostige Klinge wirkt in der nächsten Nacht')}
@@ -445,7 +445,7 @@ const STEP={
  dawn:{t:'Das Dorf erwacht',say:'Es wird Morgen in Düsterwald. Alle öffnen die Augen…',panel:()=>{if(S.dawnApplied){return'<div class="res good">Die Nacht ist ausgewertet. Opfer und Ereignisse stehen im Protokoll.</div>'}const o=dawnCompute();return`${o.deaths.length?o.deaths.map(([id,c])=>`<div class="res bad">${esc(P(id).name)} ist ${CAUSE[c]}.</div>`).join(''):'<div class="res good">Niemand ist gestorben.</div>'}${o.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}<button class="red" data-x="dawn" style="width:100%">Auswerten und Karten aufdecken</button><div class="note">Verliebte, Jäger und Hauptmann werden danach automatisch berücksichtigt.</div>`}},
  baerT:{t:'Der Bär',role:'baer',say:'Brummt der Bär heute Morgen?',panel:()=>{if(S.powersLost)return'<div class="res">Das Dorf hat seine Fähigkeiten verloren.</div>';const r=bearResult();if(!r)return'<div class="res">Der Bärenführer lebt nicht (mehr) – kein Knurren.</div>';if(r.unknown)return`<div class="res">Nachbarn: ${names(r.nb)} – Rollen nicht vollständig eingetragen.</div>`;return`<div class="res ${r.growl?'bad':'good'}">${r.growl?'Grrrr! Der Bär knurrt.':'Stille. Der Bär bleibt ruhig.'}</div>${r.nb?`<div class="note">Nachbarn: ${names(r.nb)}</div>`:`<div class="note">${esc(r.why)}</div>`}`}},
  hmwahl:{t:'Hauptmann wählen',say:'Wer möchte Hauptmann werden? Das Dorf stimmt ab. Die Stimme des Hauptmanns zählt doppelt.',acts:[{l:'Zum Hauptmann wählen',act:p=>{S.players.forEach(q=>q.hm=false);p.hm=true;S.hmElected=true;log(`${p.name} ist Hauptmann`)},on:p=>p.hm}],panel:()=>`<div class="res">Hauptmann: ${names(S.players.filter(p=>p.hm))}</div>`},
- vote:{t:'Diskussion & Abstimmung',say:'Wer ist ein Werwolf? Diskutiert – dann zeigt auf Kommando alle gleichzeitig auf einen Verdächtigen.',note:()=>'Bei Gleichstand: Stichwahl zwischen den Gleichplatzierten. Erneuter Gleichstand: niemand stirbt (der Hauptmann entscheidet Gleichstände).',acts:[{l:'Vom Dorf hingerichtet',act:p=>kill(p,'vote'),hide:p=>!p.alive}],panel:()=>{const v=S.players.filter(p=>!p.alive&&p.cause==='vote');return`<div class="res">${v.length?'Bisher hingerichtet: '+names(v):'Noch niemand hingerichtet.'}</div><button data-x="novote" class="${S.voted&&!S.players.some(p=>p.cause==='vote'&&!p.alive)?'on':''}">Niemand hingerichtet (Gleichstand)</button>`}}
+ vote:{t:'Diskussion & Abstimmung',say:'Wer ist ein Werwolf? Diskutiert – dann zeigt auf Kommando alle gleichzeitig auf einen Verdächtigen.',note:()=>'Bei Gleichstand: Stichwahl zwischen den Gleichplatzierten. Erneuter Gleichstand: niemand stirbt (der Hauptmann entscheidet Gleichstände).',acts:[{l:'Vom Dorf gewählt',act:p=>{S.dayVote=S.dayVote===p.id?null:p.id},on:p=>S.dayVote===p.id,hide:p=>S.voteDone||!p.alive}],panel:()=>{if(S.voteDone){const v=S.players.find(p=>!p.alive&&p.cause==='vote'&&p.voteDay===S.ph.n);return`<div class="res ${v?'bad':''}">${v?esc(v.name)+' wurde hingerichtet.':'Niemand wurde hingerichtet.'}</div><div class="note">Ändern nur über „Rückgängig“ oben.</div>`}const g=P(S.dayVote);return`<div class="res ${g?'bad':''}">Gewählt: ${g?esc(g.name):'–'}</div><div class="note">Tippst du eine andere Person an, wechselt die Wahl. Nochmal antippen hebt sie auf.</div><div class="acts"><button class="red" data-x="execVote" ${g?'':'disabled'}>${g?esc(g.name)+' hinrichten und Karte aufdecken':'Erst eine Person antippen'}</button><button data-x="novote">Niemand hingerichtet (Gleichstand)</button></div>`}},
 };
 
 /* ===================== Pflichtangaben (Schutz vor versehentlichem Weiterklicken) ===================== */
@@ -460,11 +460,12 @@ const NEED={
  fuchs:()=>relevant('fuchs')&&!S.fuchsLost&&!S.night.fuchs&&'Noch nicht markiert, auf wen der Fuchs zeigt.',
  floete:()=>{if(!relevant('floete'))return false;const need=Math.min(2,alive().filter(p=>!p.zauber&&p.role!=='floete').length+(S.night.charm||[]).length);return(S.night.charm||[]).length<need&&'Der Flötenspieler hat noch keine zwei Personen verzaubert.'},
  hmwahl:()=>!S.players.some(p=>p.hm&&p.alive)&&'Es wurde noch kein Hauptmann gewählt.',
- vote:()=>!S.voted&&'Noch niemand hingerichtet. Bei Gleichstand „Niemand hingerichtet“ wählen.'
+ vote:()=>!S.voteDone&&(S.dayVote?`Noch nicht hingerichtet – „Weiter“ richtet ${P(S.dayVote)?.name||''} hin und deckt die Karte auf.`:'Noch niemand gewählt. Bei Gleichstand „Niemand hingerichtet“ drücken.')
 };
 function missing(){const id=S.ph.ids[S.ph.i],m=[],f=NEED[id],r=f&&f();if(r)m.push(r);if(S.pending.length)m.push('Noch offen: '+S.pending.map(pd=>pd.t==='jaeger'?'der Schuss des Jägers':'der neue Hauptmann').join(', ')+'.');return m}
 let skipArm=null;const stepKey=()=>S.ph.k+S.ph.n+':'+S.ph.i;
-function tryNext(){const m=missing();if(m.length&&skipArm!==stepKey()){skipArm=stepKey();render();return}skipArm=null;nextStep()}
+function execVote(){const p=P(S.dayVote);if(!p||S.voteDone)return;act(()=>kill(p,'vote'));toast(`${p.name} wurde hingerichtet`,true)}
+function tryNext(){if(S.ph.ids[S.ph.i]==='vote'&&S.dayVote&&!S.voteDone){execVote();if(S.pending.length)return}const m=missing();if(m.length&&skipArm!==stepKey()){skipArm=stepKey();render();return}skipArm=null;nextStep()}
 
 /* Antippen auf dem Tisch: Gibt es im Schritt genau eine passende Aktion, wird sie sofort ausgeführt */
 function tapPlayer(id){const p=P(id);if(!p)return;if(!S.started||S.view!=='game'||S.over){openSheet(id);return}
@@ -497,6 +498,7 @@ function renderSetup(){
 
 function tokenHTML(p,showRole){const r=p.role&&R[p.role];const N=S.night||{};const ic=[];
  if(p.hm)ic.push('<i class="c" title="Hauptmann">★</i>');if(p.liebe)ic.push('<i class="l" title="verliebt">♥</i>');if(p.zauber)ic.push('<i class="z" title="verzaubert">♪</i>');if(p.inf)ic.push('<i class="k" title="infiziert">Inf</i>');if(p.vorbild)ic.push('<i title="Vorbild">Vorb.</i>');
+ if(S.started&&p.alive&&S.ph&&S.ph.k==='day'&&S.dayVote===p.id&&!S.voteDone)ic.push('<i class="k">Gewählt</i>');
  if(S.started&&p.alive&&S.ph&&S.ph.k==='night'){if(N.fressen===p.id)ic.push(`<i class="k">${N.infect?'Inf.':'Opfer'}</i>`);if(N.gbw===p.id)ic.push('<i class="k">GBW</i>');if(N.weiss===p.id)ic.push('<i class="k">WW</i>');if(N.klinge===p.id)ic.push('<i class="k">Klinge</i>');if(N.heal===p.id)ic.push('<i class="h">Heil</i>');if(N.gift===p.id)ic.push('<i class="g">Gift</i>');if(N.fuchs===p.id)ic.push('<i>Fuchs</i>')}
  const vis=r&&(showRole||!p.alive||S.over);
  return`<div class="tok ${r?'t-'+r.team:''} ${p.alive?'':'dead'} ${S.locked?'':'drag'}" data-p="${p.id}" style="left:${p.x*100}%;top:${p.y*100}%">${p.cid?`<span class="dot ${conns.has(p.cid)?'on':''}"></span>`:''}<div class="n">${esc(p.name)}</div><div class="ic">${vis?`<span class="r">${esc(r.n)}</span>`:ic.join('')}</div></div>`}
@@ -612,7 +614,8 @@ $('tools').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(
  if(t==='peek'){S.revealUntil=Date.now()+5000;render();setTimeout(render,5050)}});
 $('v-game').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
  if(x==='next')tryNext();else if(x==='prev'){skipArm=null;prevStep()}
- else if(x==='novote')act(()=>{S.voted=true;log('Niemand wurde hingerichtet')});
+ else if(x==='novote')act(()=>{S.dayVote=null;S.voteDone=true;log('Niemand wurde hingerichtet')});
+ else if(x==='execVote')execVote();
  else if(x==='dawn')act(()=>applyDawn());
  else if(x==='infect')act(()=>S.night.infect=!S.night.infect);
  else if(x==='ws')act(()=>{S.wsSide=b.dataset.v;log(`Wolfshund wählt: ${b.dataset.v==='wolf'?'Werwölfe':'Dorf'}`)});
