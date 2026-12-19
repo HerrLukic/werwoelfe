@@ -242,7 +242,7 @@ main{max-width:1320px;margin:0 auto;padding:16px}
 #v-player h2{font-size:30px;color:#c9c2ad}
 #v-player p{color:#7c8a93}
 .pform{display:grid;gap:10px;margin-top:16px;max-width:420px}
-.pcard{align-self:flex-start;background:#10181e;border:1px solid #1f2b33;border-radius:12px;padding:10px 14px;min-width:170px;cursor:pointer;user-select:none}
+.pcard{align-self:flex-start;background:#10181e;border:1px solid #1f2b33;border-radius:12px;padding:10px 14px;min-width:170px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 .pcard .lbl{font-size:12px;color:#66747c}
 .pcard .val{font-weight:800;font-size:17px;color:#cfc8b3;transition:filter .3s}
 .pcard .val.blur{filter:blur(7px)}
@@ -262,7 +262,7 @@ main{max-width:1320px;margin:0 auto;padding:16px}
   </div>
   <div class="pfoot">
     <div>
-      <div class="pcard hide" id="pCard"><div class="lbl">Deine Rolle (antippen)</div><div class="val blur" id="pRole">•••••</div></div>
+      <div class="pcard hide" id="pCard"><div class="lbl">Deine Rolle (gedrückt halten)</div><div class="val blur" id="pRole">•••••</div></div>
       <div id="pAbility" class="hide"></div>
     </div>
     <div class="row">
@@ -622,9 +622,10 @@ async function startHost(){if(peer)return;net.st='verbinde…';if(S.view==='setu
 function stopHost(){if(peer){peer.destroy();peer=null}conns.clear();net.st='aus'}
 function hostData(c,d){if(!d||typeof d!=='object')return;const cid=String(d.cid||'').slice(0,40);if(!cid)return;
  if(d.t==='hello'){let p=S.players.find(q=>q.cid===cid);const nm=String(d.name||'').trim().slice(0,24);
+  if(!p&&S.started){try{c.send({t:'running'})}catch{}return}
   if(!p){if(!nm){c.cid=cid;conns.set(cid,c);send(cid,{t:'state',joined:false});return}if(S.players.length>=28){c.send({t:'full'});return}act(()=>{p=addPlayer(nm,{cid});log(`${nm} ist per Handy beigetreten`)})}
   c.cid=cid;const old=conns.get(cid);if(old&&old!==c)try{old.close()}catch{}conns.set(cid,c);syncPlayer(p);render()}
- if(d.t==='name'){const nm=String(d.name||'').trim().slice(0,24);if(!nm)return;const p=S.players.find(q=>q.cid===cid);if(p)act(()=>p.name=nm);else hostData(c,{t:'hello',cid,name:nm})}}
+ if(d.t==='name'){const nm=String(d.name||'').trim().slice(0,24);if(!nm)return;const p=S.players.find(q=>q.cid===cid);if(p){if(S.started){syncPlayer(p);return}act(()=>p.name=nm)}else hostData(c,{t:'hello',cid,name:nm})}}
 function send(cid,m){const c=conns.get(cid);if(c&&c.open)try{c.send(m)}catch{}}
 function syncPlayer(p){if(!p.cid)return;const showRole=S.started&&S.mode==='random'&&p.role;const r=showRole&&R[p.role];send(p.cid,{t:'state',joined:true,name:p.name,started:S.started,mode:S.mode,gid:S.gid,role:r?{n:r.n,ab:r.ab,d:r.d}:null})}
 let lastSync='';
@@ -641,12 +642,17 @@ function playerMode(hostId){show('v-player');document.title='Düsterwald';
  const st=m=>$('pStatus').textContent=m;
  const askName=()=>{$('pForm').classList.remove('hide');$('pName').value=myName;$('pName').focus()};
  $('pForm').addEventListener('submit',e=>{e.preventDefault();const v=$('pName').value.trim().slice(0,24);if(!v)return;myName=v;store.set('wwd-name',v);$('pForm').classList.add('hide');$('pTitle').textContent=v;if(conn&&conn.open)conn.send({t:'name',cid,name:v});else connect()});
- $('pRename').onclick=askName;
+ $('pRename').onclick=()=>{if(!$('pRename').classList.contains('hide'))askName()};
+ // Beim Spielstart einmal kurz zeigen, danach nur solange der Finger auf der Karte liegt
  const reveal=()=>{$('pRole').classList.remove('blur');clearTimeout(hideT);hideT=setTimeout(()=>$('pRole').classList.add('blur'),5000)};
- $('pCard').onclick=reveal;
+ const holdOn=e=>{e.preventDefault();clearTimeout(hideT);$('pRole').classList.remove('blur');try{$('pCard').setPointerCapture(e.pointerId)}catch{}};
+ const holdOff=()=>{clearTimeout(hideT);$('pRole').classList.add('blur')};
+ $('pCard').addEventListener('pointerdown',holdOn);
+ for(const ev of['pointerup','pointercancel','lostpointercapture'])$('pCard').addEventListener(ev,holdOff);
+ $('pCard').addEventListener('contextmenu',e=>e.preventDefault());
  $('pAbilityBtn').onclick=()=>{const a=$('pAbility');a.classList.remove('hide');clearTimeout(abT);abT=setTimeout(()=>a.classList.add('hide'),6000)};
- function onData(d){if(!d)return;if(d.t==='removed'){removed=true;st('Du wurdest vom Spielleiter entfernt.');$('pCard').classList.add('hide');return}if(d.t==='full'){st('Das Spiel ist voll (28 Spieler).');return}
-  if(d.t!=='state')return;if(d.joined===false){st('Verbunden. Trag deinen Namen ein.');return}if(d.name){myName=d.name;store.set('wwd-name',d.name);$('pTitle').textContent=d.name}$('pRename').classList.remove('hide');
+ function onData(d){if(!d)return;if(d.t==='removed'){removed=true;st('Du wurdest vom Spielleiter entfernt.');$('pCard').classList.add('hide');return}if(d.t==='full'){st('Das Spiel ist voll (28 Spieler).');return}if(d.t==='running'){st('Das Spiel läuft bereits. Beitreten geht erst wieder zur nächsten Runde.');$('pForm').classList.add('hide');return}
+  if(d.t!=='state')return;if(d.joined===false){st('Verbunden. Trag deinen Namen ein.');return}if(d.name){myName=d.name;store.set('wwd-name',d.name);$('pTitle').textContent=d.name}$('pRename').classList.toggle('hide',!!d.started);if(d.started)$('pForm').classList.add('hide');
   if(!d.started){st('Du bist dabei. Warte auf den Spielstart…');$('pCard').classList.add('hide');$('pAbilityBtn').classList.add('hide');lastRole='';return}
   if(d.role){const key=d.gid+d.role.n;$('pRole').textContent=d.role.n;$('pAbility').textContent=d.role.d;$('pCard').classList.remove('hide');$('pAbilityBtn').classList.remove('hide');st('Das Spiel läuft. Leg das Handy weg – der Spielleiter führt durch die Nacht.');if(key!==lastRole){lastRole=key;reveal()}}
   else{$('pCard').classList.add('hide');$('pAbilityBtn').classList.add('hide');st('Das Spiel läuft. Deine Rollenkarte bekommst du vom Spielleiter.')}}
