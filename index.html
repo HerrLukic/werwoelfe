@@ -132,6 +132,7 @@ main{max-width:1320px;margin:0 auto;padding:16px}
         <label class="opt"><input type="radio" name="mode" value="manual" id="modeManual"><span><b>Karten austeilen, Rollen später eintragen</b><br><span class="small muted">Schneller Start: Alle bekommen echte Karten. Du trägst die Rollen ein, sobald sie nachts aufwachen.</span></span></label>
         <label class="opt"><input type="checkbox" id="optHM"><span><b>Mit Hauptmann</b><br><span class="small muted">Wird am ersten Tag gewählt, seine Stimme zählt doppelt.</span></span></label>
         <label class="opt"><input type="checkbox" id="optEngel"><span><b>Mit Engel: Spiel beginnt mit einer Abstimmung</b><br><span class="small muted">Regel der Best-of-Box, sobald der Engel im Spiel ist.</span></span></label>
+        <label class="opt"><input type="checkbox" id="optAlter"><span><b>Regel des Alten</b><br><span class="small muted">Wird der Alte vom Dorf getötet (Abstimmung, Gift der Hexe, Schuss des Jägers), verlieren alle Dorfbewohner ihre Fähigkeiten – auch Jäger, Seherin und Hexe. Ausschalten = der Alte ist beim Tod nur ein normaler Dorfbewohner.</span></span></label>
       </section>
     </div>
     <div style="display:grid;gap:16px;align-content:start">
@@ -300,7 +301,7 @@ const ROLES=[
  {id:'fuchs',n:'Fuchs',max:1,team:'dorf',ab:'FU',d:'Prüft nachts drei Nachbarn auf Werwölfe.',gm:'Zeigt nachts auf einen Spieler: Du sagst, ob unter ihm und seinen beiden nächsten Sitznachbarn ein Werwolf ist. Ist keiner dabei, verliert der Fuchs seine Fähigkeit.'},
  {id:'baer',n:'Bärenführer',max:1,team:'dorf',ab:'BÄ',d:'Sein Bär knurrt, wenn ein Nachbar Werwolf ist.',gm:'Jeden Morgen knurrst du, wenn einer der beiden lebenden Spieler, die ihm am nächsten sitzen, ein Werwolf ist. Ist er infiziert, knurrt der Bär jeden Morgen.'},
  {id:'ritter',n:'Ritter der rostigen Klinge',max:1,team:'dorf',ab:'RI',d:'Wird er gefressen, stirbt der ihm nächste Werwolf.',gm:'Wird er gefressen, stirbt in der folgenden Nacht der Werwolf, der ihm am nächsten sitzt (bekannt gegeben am Morgen danach). Originalregel: der erste Werwolf links von ihm.'},
- {id:'alter',n:'Der Alte',max:1,team:'dorf',ab:'AL',d:'Überlebt den ersten Werwolf-Angriff.',gm:'Überlebt den ersten Werwolf-Angriff. Stirbt er durch Abstimmung, Gift oder Jäger, verlieren alle Dorfbewohner ihre Fähigkeiten. Immun gegen den Urwolf.'},
+ {id:'alter',n:'Der Alte',max:1,team:'dorf',ab:'AL',d:'Überlebt den ersten Werwolf-Angriff.',gm:'Überlebt den ersten Werwolf-Angriff. Stirbt er durch Abstimmung, Gift oder Jäger, verlieren alle Dorfbewohner ihre Fähigkeiten (Seherin, Hexe, Jäger, Fuchs, Bärenführer, Ritter, Kleines Mädchen). Immun gegen den Urwolf. Regel in der Vorbereitung abschaltbar.'},
  {id:'kind',n:'Wildes Kind',max:1,team:'ambig',ab:'WK',d:'Wählt ein Vorbild. Stirbt es, wirst du Werwolf.',gm:'Wählt in der ersten Nacht ein Vorbild. Stirbt das Vorbild, wird es ab der nächsten Nacht zum Werwolf.'},
  {id:'wolfshund',n:'Wolfshund',max:1,team:'ambig',ab:'WH',d:'Wählt in der 1. Nacht: Dorf oder Werwölfe.',gm:'Entscheidet sich in der ersten Nacht endgültig für das Dorf oder die Werwölfe.'},
  {id:'floete',n:'Flötenspieler',max:1,team:'solo',ab:'FL',d:'Verzaubert jede Nacht zwei. Gewinnt, wenn alle verzaubert sind.',gm:'Verzaubert jede Nacht zwei Spieler (nicht sich selbst). Gewinnt, sobald alle Lebenden verzaubert sind. Infiziert wird er einfacher Werwolf.'},
@@ -325,7 +326,7 @@ let toastT;
 function toast(m,canUndo){const t=$('toast');t.innerHTML=`<span>${esc(m)}</span>${canUndo?'<button data-undo>Rückgängig</button>':''}`;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),canUndo?4500:2600)}
 
 /* ===================== Zustand ===================== */
-function fresh(){return{view:'start',players:[],deck:{},mode:'random',useHM:true,engelStart:true,locked:false,auto:true,online:false,hostId:null,baseUrl:'',started:false,over:false,gid:null,revealUntil:0,ph:null,night:{},used:{},fuchsLost:false,powersLost:false,ritterPending:null,wsSide:null,kindWolf:false,hmElected:false,pending:[],dawnApplied:false,winner:null,log:[]}}
+function fresh(){return{view:'start',players:[],deck:{},mode:'random',useHM:true,engelStart:true,alterRule:true,locked:false,auto:true,online:false,hostId:null,baseUrl:'',started:false,over:false,gid:null,revealUntil:0,ph:null,night:{},used:{},fuchsLost:false,powersLost:false,ritterPending:null,wsSide:null,kindWolf:false,hmElected:false,pending:[],dawnApplied:false,winner:null,log:[]}}
 let S=fresh();
 let hist=[];
 try{const raw=store.get(KEY);if(raw){const o=JSON.parse(raw);if(o&&Array.isArray(o.players))S=Object.assign(fresh(),o)}}catch{}
@@ -416,9 +417,9 @@ function kill(p,cause){if(!p||!p.alive)return;p.alive=false;p.cause=cause;if(cau
 // Folgen, die von der Rolle der toten Person abhängen
 function roleDeath(p,cause){const ph=S.ph||{n:0};
  if(p.role==='engel'&&!S.winner){const night=['fressen','gbw','gift'].includes(cause)&&ph.n===1&&ph.k==='day',vote=cause==='vote'&&ph.n===firstDay()&&ph.k==='day';if(night||vote){S.winner='Der Engel gewinnt – er ist in der ersten Runde ausgeschieden!';log('Der Engel gewinnt')}}
- if(p.role==='ritter'&&(cause==='fressen'||cause==='gbw')){S.ritterPending=p.id;log('Die rostige Klinge wirkt in der nächsten Nacht')}
- if(p.role==='alter'&&['vote','gift','jaeger'].includes(cause)&&!S.powersLost){S.powersLost=true;log('Das Dorf verliert alle Fähigkeiten (der Alte wurde vom Dorf getötet)')}
- if(p.role==='jaeger'&&!S.powersLost)S.pending.push({t:'jaeger',pid:p.id})}
+ if(p.role==='ritter'&&(cause==='fressen'||cause==='gbw')&&!S.powersLost){S.ritterPending=p.id;log('Die rostige Klinge wirkt in der nächsten Nacht')}
+ if(p.role==='alter'&&['vote','gift','jaeger'].includes(cause)&&!S.powersLost&&S.alterRule!==false){S.powersLost=true;log('Das Dorf verliert alle Fähigkeiten (der Alte wurde vom Dorf getötet)');toast('Der Alte wurde vom Dorf getötet – das Dorf verliert alle Fähigkeiten!')}
+ if(p.role==='jaeger'){if(!S.powersLost)S.pending.push({t:'jaeger',pid:p.id});else{log('Der Jäger schießt nicht – das Dorf hat seine Fähigkeiten verloren');toast('Der Jäger schießt nicht: Das Dorf hat seine Fähigkeiten verloren (Regel des Alten).')}}}
 function revealRole(pid,r){const pd=S.pending.find(x=>x.t==='reveal'&&x.pid===pid),p=P(pid);if(!pd||!p)return;S.pending=S.pending.filter(x=>x!==pd);p.role=r;log(`Aufgedeckt: ${p.name} war ${R[r].n}`);roleDeath(p,pd.cause)}
 function foxResult(c){if(!c)return null;const g=[c,...neighbors(c)];if(g.some(p=>!p.role))return{g,unknown:true};return{g,hit:g.some(isWolf)}}
 function bearResult(){const b=S.players.find(p=>p.role==='baer');if(!b||!b.alive)return null;if(b.inf)return{growl:true,why:'Der Bärenführer ist infiziert.'};const nb=neighbors(b);if(nb.some(p=>!p.role))return{unknown:true,nb};return{growl:nb.some(isWolf),nb}}
@@ -511,7 +512,7 @@ function renderSetup(){
  $('sumbar').className='sumbar '+(n&&d===0?'good':d<0?'bad':'');
  $('sumbar').innerHTML=`<span>Spieler <b>${n}</b></span><span>Rollen <b>${t}</b></span><span>${n===0?'Trage Spieler ein':d>0?`noch <b>${d}</b> Rolle${d>1?'n':''} nötig`:d<0?`<b>${-d}</b> Rolle${d<-1?'n':''} zu viel`:'<b>passt</b>'}</span>`;
  $('roleList').innerHTML=TEAMS.map(([tm,label])=>`<div class="rgroup t-${tm}"><h3>${label}</h3>${ROLES.filter(r=>r.team===tm).map(r=>`<div class="rrow t-${tm}"><div class="badge">${r.ab}</div><div><div class="nm">${r.n}${r.max>1?` <span class="muted small">(bis ${r.max})</span>`:''}</div><div class="ds">${r.d}</div></div><div class="step"><button data-r="${r.id}" data-d="-1" aria-label="${r.n} weniger">−</button><output>${S.deck[r.id]||0}</output><button data-r="${r.id}" data-d="1" aria-label="${r.n} mehr" ${(S.deck[r.id]||0)>=r.max?'disabled':''}>+</button></div></div>`).join('')}</div>`).join('');
- $(S.mode==='manual'?'modeManual':'modeRandom').checked=true;$('optHM').checked=S.useHM;$('optEngel').checked=S.engelStart;
+ $(S.mode==='manual'?'modeManual':'modeRandom').checked=true;$('optHM').checked=S.useHM;$('optEngel').checked=S.engelStart;$('optAlter').checked=S.alterRule!==false;
  $('btnLock1').textContent=S.locked?'Entsperren':'Sperren';$('btnLock1').classList.toggle('on',S.locked);
  const okStart=n>=3&&d===0;$('btnStart').disabled=!okStart;$('btnStart').textContent=okStart?(n<8?`Spiel starten (${n} Spieler – Box empfiehlt ab 8)`:'Spiel starten'):'Spiel starten – Spielerzahl und Rollen müssen passen';
  renderNet();renderBoard($('boardSetup'))}
@@ -536,7 +537,7 @@ function renderGame(){const ph=S.ph,id=ph.ids[ph.i],st=STEP[id];
  if(w&&!S.over&&w!==S.ignoreWin)b+=`<div class="win"><b>${esc(w)}</b><div class="row" style="margin-top:8px"><button class="pri" data-x="end">Spiel beenden & alle Rollen zeigen</button><button data-x="ignoreWin">Weiterspielen</button></div></div>`;
  if(S.over)b+=`<div class="win"><b>Spiel beendet.</b> ${esc(w||'')}<div class="row" style="margin-top:8px"><button class="pri" data-x="again">Neue Runde mit denselben Spielern</button></div></div>`;
  for(const pd of S.pending){const p=P(pd.pid);if(pd.t==='reveal'){b+=`<div class="pend"><b>${esc(p?.name)} ist tot – welche Karte wird aufgedeckt?</b><div class="row" style="margin-top:8px">${ROLES.filter(r=>freeSlots(r.id)>0).map(r=>`<button data-x="reveal" data-p="${pd.pid}" data-v="${r.id}">${r.n}</button>`).join('')}</div></div>`;continue}b+=`<div class="pend"><b>${pd.t==='jaeger'?`Jäger ${esc(p?.name)} schießt`:`Hauptmann ${esc(p?.name)} ist tot`}:</b> ${pd.t==='jaeger'?'Tippe das Opfer an.':'Tippe den Nachfolger an.'}<div class="row" style="margin-top:6px"><button data-x="skipPend" data-v="${pd.pid}">${pd.t==='jaeger'?'Jäger verzichtet':'Kein Nachfolger'}</button></div></div>`}
- if(S.powersLost)b+='<div class="note">Das Dorf hat seine Fähigkeiten verloren (der Alte wurde vom Dorf getötet).</div>';
+ if(S.powersLost)b+='<div class="pend"><b>Das Dorf hat alle Fähigkeiten verloren.</b> Der Alte wurde vom Dorf getötet (Abstimmung, Gift oder Jäger). Verkünde das dem Dorf. Ab jetzt: Seherin, Hexe, Fuchs und Bärenführer werden nicht mehr aufgerufen, der Jäger schießt nicht mehr, die rostige Klinge wirkt nicht, das Kleine Mädchen darf nicht mehr blinzeln.</div>';
  $('banners').innerHTML=b;
  renderBoard($('boardGame'));
  // Schritt
@@ -626,6 +627,7 @@ $('btnSuggest').onclick=suggest;$('btnZero').onclick=()=>act(()=>S.deck={});$('b
 for(const id of['modeRandom','modeManual'])$(id).addEventListener('change',e=>act(()=>S.mode=e.target.value));
 $('optHM').addEventListener('change',e=>act(()=>S.useHM=e.target.checked));
 $('optEngel').addEventListener('change',e=>act(()=>S.engelStart=e.target.checked));
+$('optAlter').addEventListener('change',e=>act(()=>S.alterRule=e.target.checked));
 $('btnCircle').onclick=()=>act(()=>{circle(ring(S.players));S.auto=true});
 $('btnLock1').onclick=()=>act(()=>S.locked=!S.locked);
 $('btnStart').onclick=startGame;
