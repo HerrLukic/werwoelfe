@@ -237,6 +237,13 @@ main{max-width:1320px;margin:0 auto;padding:16px}
 .res.warn{background:#3d2e10;color:#ffe2a6}.res.stop{background:#4a1c1a;color:#ffd4d0;border:1px solid var(--blood)}
 </style>
 <div class="ov hide" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<style>
+#rolecard{position:fixed;inset:0;z-index:70;background:#05090c;display:grid;place-items:center;text-align:center;padding:24px;cursor:pointer;-webkit-user-select:none;user-select:none}
+#rolecard .big{width:min(46vw,46vh,240px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;margin:0 auto 24px;font-weight:800;font-size:min(14vw,14vh,72px);background:color-mix(in srgb,var(--tc) 22%,transparent);border:6px solid var(--tc);color:var(--tc)}
+#rolecard h2{font-size:clamp(44px,9vw,88px);color:var(--tc,var(--ink))}
+#rolecard p{color:#6f7f88;margin-top:28px;font-size:15px}
+</style>
+<div id="rolecard" class="hide" role="dialog" aria-modal="true"></div>
 <div id="toast" class="hide"></div>
 
 <style>
@@ -422,7 +429,7 @@ const STEP={
  klinge:{t:'Die rostige Klinge',role:'ritter',say:'(nicht vorlesen) Der Werwolf, der dem Ritter am nächsten saß, stirbt in dieser Nacht.',panel:()=>{const r=P(S.ritterPending),w=r&&nearestWolf(r);return w?`<div class="res bad">Vorschlag: ${esc(w.name)} (der Werwolf, der ${esc(r.name)} am nächsten saß)</div><button data-x="klingeOk" data-p="${w.id}">${S.night.klinge===w.id?'✓ ':''}${esc(w.name)} stirbt</button>`:'<div class="note">Kein lebender Werwolf gefunden (Rollen evtl. noch nicht eingetragen). Tippe die Person an.</div>'},acts:[pick('klinge','Stirbt durch die rostige Klinge')]},
  amor:{t:'Amor erwacht',role:'amor',say:'Amor erwacht und zeigt auf zwei Spieler, die sich unsterblich verlieben. Dann schläft Amor wieder ein.',acts:[{l:'Verlieben',act:p=>{p.liebe=!p.liebe;if(p.liebe)log(`${p.name} ist verliebt`)},on:p=>p.liebe}],panel:()=>{const l=S.players.filter(p=>p.liebe);return`<div class="res">Verliebt: ${names(l)}${l.length>2?' – mehr als zwei!':''}</div>`}},
  paar:{t:'Das Liebespaar',say:'Ich tippe die Verliebten an. Sie erwachen, erkennen sich und schlafen wieder ein.',panel:()=>`<div class="res">Verliebt: ${names(S.players.filter(p=>p.liebe))}</div>`},
- seherin:{t:'Die Seherin erwacht',role:'seherin',say:'Die Seherin erwacht und zeigt auf einen Spieler, dessen Rolle sie sehen möchte.',note:()=>'Tippe die Person an – im Fenster siehst du die Rolle und kannst sie der Seherin zeigen.'},
+ seherin:{t:'Die Seherin erwacht',role:'seherin',showCard:true,say:'Die Seherin erwacht und zeigt auf einen Spieler, dessen Rolle sie sehen möchte.',note:()=>'Tippe die Person an: Ihre Rolle erscheint groß auf dem Bildschirm – nur die Rolle, sonst nichts. Halte das iPad der Seherin hin.'},
  schwestern:{t:'Die zwei Schwestern',role:'schwester',say:'Die zwei Schwestern erwachen und erkennen sich. Dann schlafen sie wieder ein.'},
  kind:{t:'Das Wilde Kind',role:'kind',say:'Das Wilde Kind erwacht und zeigt auf sein Vorbild.',acts:[{l:'Ist das Vorbild',act:p=>{const v=!p.vorbild;S.players.forEach(q=>q.vorbild=false);p.vorbild=v;if(v)log(`Vorbild des Wilden Kindes: ${p.name}`)},on:p=>p.vorbild}],panel:()=>`<div class="res">Vorbild: ${names(S.players.filter(p=>p.vorbild))}</div>`},
  baer1:{t:'Der Bärenführer',role:'baer',say:'Der Bärenführer erwacht kurz und schläft wieder ein.',note:()=>'Nur damit du weißt, wer der Bärenführer ist.'},
@@ -468,11 +475,16 @@ function execVote(){const p=P(S.dayVote);if(!p||S.voteDone)return;act(()=>kill(p
 function tryNext(){if(S.ph.ids[S.ph.i]==='vote'&&S.dayVote&&!S.voteDone){execVote();if(S.pending.length)return}const m=missing();if(m.length&&skipArm!==stepKey()){skipArm=stepKey();render();return}skipArm=null;nextStep()}
 
 /* Antippen auf dem Tisch: Gibt es im Schritt genau eine passende Aktion, wird sie sofort ausgeführt */
+// Große Rollenkarte (z. B. für die Seherin): zeigt nur die Rolle, keine Markierungen
+function showRoleCard(p){const r=p.role&&R[p.role],c=$('rolecard');c.className=r?'t-'+r.team:'';c.innerHTML=r?`<div><div class="big">${r.ab}</div><h2>${esc(r.n)}</h2><p>Tippen zum Schließen</p></div>`:`<div><h2>Rolle noch nicht eingetragen</h2><p>Lange drücken auf die Person, um sie einzutragen. Tippen zum Schließen</p></div>`;c.classList.remove('hide');openedAt=Date.now();if(r&&S.ph){const k='seen'+S.ph.n;if(S.night[k]!==p.id){S.night[k]=p.id;log(`Die Seherin sieht ${p.name}: ${r.n}`);save()}}}
+// Nach dem Antippen feuert der Browser noch einen Klick nach – den ignorieren, sonst schließt sich das Fenster sofort wieder
+$('rolecard').addEventListener('click',()=>{if(Date.now()-openedAt<500)return;$('rolecard').classList.add('hide')});
 function tapPlayer(id){const p=P(id);if(!p)return;if(!S.started||S.view!=='game'||S.over){openSheet(id);return}
+ {const st0=STEP[S.ph.ids[S.ph.i]];if(st0.showCard&&!S.pending.length&&p.alive){showRoleCard(p);return}}
  const acts=sheetActs(p).filter(a=>!a.assign);
  if(acts.length===1&&!(acts[0].warn&&acts[0].warn(p))){const a=acts[0],was=a.on?a.on(p):false;act(()=>a.act(p));toast(`${p.name}: ${a.l}${was?' – entfernt':' ✓'}`,true);return}
  openSheet(id)}
-function tapHint(st){const vis=(st.acts||[]).filter(a=>!(a.hide&&a.hide({alive:true})));if(vis.length===1)return`<div class="note"><b>Antippen</b> = „${esc(vis[0].l)}“ · <b>lange drücken</b> = Rolle und alle Details</div>`;if(vis.length>1)return'<div class="note">Person antippen und auswählen, was passiert.</div>';return'<div class="note">Person antippen = Rolle und Details anzeigen.</div>'}
+function tapHint(st){if(st.showCard)return'<div class="note"><b>Antippen</b> = Rolle groß anzeigen · <b>lange drücken</b> = alle Details</div>';const vis=(st.acts||[]).filter(a=>!(a.hide&&a.hide({alive:true})));if(vis.length===1)return`<div class="note"><b>Antippen</b> = „${esc(vis[0].l)}“ · <b>lange drücken</b> = Rolle und alle Details</div>`;if(vis.length>1)return'<div class="note">Person antippen und auswählen, was passiert.</div>';return'<div class="note">Person antippen = Rolle und Details anzeigen.</div>'}
 
 /* ===================== Rendering ===================== */
 const views=['v-start','v-setup','v-game','v-player'];
@@ -523,7 +535,7 @@ function renderGame(){const ph=S.ph,id=ph.ids[ph.i],st=STEP[id];
  const roles=stepRoles(st);let tag='';
  if(roles.length===1){const rs=roleState(roles[0]);const lost=S.powersLost&&R[roles[0]].team==='dorf';tag=rs==='tot'?'<span class="tag">tot – zum Schein aufrufen</span>':rs==='offen'?'<span class="tag">noch nicht eingetragen</span>':lost?'<span class="tag">Fähigkeit verloren – zum Schein aufrufen</span>':`<span class="tag live">${names(withRole(roles[0]).filter(p=>p.alive))}</span>`}
  const say=typeof st.say==='function'?st.say():st.say,note=st.note?st.note():'';
- const direct=(st.acts||[]).filter(a=>!(a.hide&&a.hide({alive:true}))).length===1;const manual=roles.some(r=>freeSlots(r)>0)?`<div class="note">Rolle noch offen: ${direct?'Lange drücken':'Tippe'} auf die Person, die aufwacht, und trage „${roles.filter(r=>freeSlots(r)>0).map(r=>R[r].n).join('“ / „')}“ ein.</div>`:'';
+ const direct=st.showCard||(st.acts||[]).filter(a=>!(a.hide&&a.hide({alive:true}))).length===1;const manual=roles.some(r=>freeSlots(r)>0)?`<div class="note">Rolle noch offen: ${direct?'Lange drücken':'Tippe'} auf die Person, die aufwacht, und trage „${roles.filter(r=>freeSlots(r)>0).map(r=>R[r].n).join('“ / „')}“ ein.</div>`:'';
  $('stepcard').innerHTML=`<div class="phase"><span>${ph.k==='night'?'Nacht':'Tag'} ${ph.n} · Schritt ${ph.i+1}/${ph.ids.length}</span>${tag}</div><h2>${esc(st.t)}</h2>${say?`<div class="say">„${esc(say)}“</div>`:''}${note?`<div class="note">${esc(note)}</div>`:''}${manual}${st.panel?st.panel():''}${tapHint(st)}${(()=>{const m=missing();if(!m.length)return'';const armed=skipArm===stepKey();return`<div class="res ${armed?'stop':'warn'}">${m.map(esc).join('<br>')}${armed?'<br>Wirklich weiter?':''}</div>`})()}
  <div class="nav"><button data-x="prev" ${ph.i===0?'disabled':''}>Zurück</button><button class="${skipArm===stepKey()&&missing().length?'red':'pri'}" data-x="next">${skipArm===stepKey()&&missing().length?'Trotzdem weiter':ph.i===ph.ids.length-1?(ph.k==='night'?'Weiter zum Morgen':'Nacht beginnen'):'Weiter'}</button></div>
  <div class="steplist">${ph.ids.map((x,i)=>`<span class="${i===ph.i?'cur':i<ph.i?'done':''}">${esc(STEP[x].t.replace(/^(Die|Der|Das) /,''))}</span>`).join('')}</div>
@@ -531,7 +543,8 @@ function renderGame(){const ph=S.ph,id=ph.ids[ph.i],st=STEP[id];
 
 /* ===================== Personen-Fenster ===================== */
 let sheetPid=null;
-function openSheet(pid){sheetPid=pid;renderSheet();$('ov').classList.remove('hide')}
+let openedAt=0;
+function openSheet(pid){sheetPid=pid;renderSheet();$('ov').classList.remove('hide');openedAt=Date.now()}
 function closeSheet(){sheetPid=null;$('ov').classList.add('hide');$('sheet').innerHTML=''}
 function sheetActs(p){const out=[];if(!S.started||!S.ph)return out;const st=STEP[S.ph.ids[S.ph.i]];
  for(const pd of S.pending){if(pd.t==='jaeger'&&p.alive&&p.id!==pd.pid)out.push({l:'Vom Jäger erschossen',act:q=>{S.pending=S.pending.filter(x=>x!==pd);kill(q,'jaeger')},close:true});if(pd.t==='hm'&&p.alive)out.push({l:'Wird neuer Hauptmann',act:q=>{S.pending=S.pending.filter(x=>x!==pd);S.players.forEach(z=>z.hm=false);q.hm=true;log(`${q.name} ist neuer Hauptmann`)},close:true})}
@@ -564,8 +577,8 @@ $('sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(s==='rename'){const v=$('sName').value.trim();if(v)act(()=>p.name=v.slice(0,24));renderSheet()}
  else if(s==='remove'){act(()=>{S.players=S.players.filter(q=>q!==p);if(p.cid)send(p.cid,{t:'removed'});if(S.auto)circle(S.players)});closeSheet()}});
 $('sheet').addEventListener('change',e=>{if(e.target.id==='sRole'){const p=P(sheetPid);act(()=>{p.role=e.target.value||null;log(`${p.name}: Rolle ${p.role?R[p.role].n:'entfernt'}`)});renderSheet()}});
-$('ov').addEventListener('click',e=>{if(e.target.id==='ov')closeSheet()});
-addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov'&&Date.now()-openedAt>500)closeSheet()});
+addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();$('rolecard').classList.add('hide')}});
 
 /* Allgemeines Overlay (Austeilen, Rollen, Menü) */
 function openPanel(html){sheetPid=null;$('sheet').innerHTML=`<div style="display:flex;justify-content:flex-end"><button data-s="close">Schließen</button></div>${html}`;$('ov').classList.remove('hide')}
