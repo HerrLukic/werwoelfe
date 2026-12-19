@@ -159,13 +159,14 @@ main{max-width:1320px;margin:0 auto;padding:16px}
 .board.day .center .orb{background:radial-gradient(circle,#fff3c4,#f6b94a 60%,#e08a2c);box-shadow:0 0 70px 14px #f6b94a44}
 .board .center h3{font-size:clamp(24px,4vw,40px);color:var(--moon)}
 .board .center p{margin:2px 0 0;color:var(--muted);font-size:14px}
-.tok{-webkit-touch-callout:none;-webkit-user-select:none;position:absolute;transform:translate(-50%,-50%);width:var(--tw,92px);padding:6px 6px 5px;border-radius:14px;background:#1b2c3a;border:2px solid #34505f;text-align:center;cursor:pointer;box-shadow:0 4px 14px #0007;touch-action:none}
+.tok{-webkit-touch-callout:none;-webkit-user-select:none;position:absolute;transform:translate(-50%,-50%);width:var(--tw,84px);padding:4px 4px 3px;border-radius:12px;background:#1b2c3a;border:2px solid #34505f;text-align:center;cursor:pointer;box-shadow:0 3px 10px #0007;touch-action:none}
 .tok.drag{cursor:grab;border-style:dashed}
+.tok.moving{z-index:5;box-shadow:0 8px 22px #000a;cursor:grabbing}
+.tok.dock{border-color:var(--moon);border-style:solid}
 .tok .n{font-weight:800;font-size:var(--tf,14px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tok .r{font-size:12px;line-height:1.2;margin-top:2px;color:var(--tc,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
-.tok .r.blur{filter:blur(5px);color:var(--muted)}
-.tok .ic{display:flex;gap:3px;justify-content:center;flex-wrap:wrap;margin-top:3px;min-height:4px}
-.tok .ic i{font-style:normal;font-size:11px;line-height:1;padding:2px 5px;border-radius:99px;background:#0c151d;border:1px solid var(--line);font-weight:700}
+.tok .ic{display:flex;gap:3px;justify-content:center;align-items:center;flex-wrap:nowrap;overflow:hidden;margin-top:2px;height:15px}
+.tok .ic .r{font-size:11.5px;line-height:1;color:var(--tc,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.tok .ic i{font-style:normal;font-size:10.5px;line-height:1;padding:1px 4px;border-radius:99px;background:#0c151d;border:1px solid var(--line);font-weight:700;white-space:nowrap}
 .tok .ic i.k{background:var(--blood);border-color:var(--blood);color:#fff}
 .tok .ic i.h{background:var(--ok);border-color:var(--ok);color:#08140e}
 .tok .ic i.g{background:#7d4fd6;border-color:#7d4fd6;color:#fff}
@@ -176,10 +177,9 @@ main{max-width:1320px;margin:0 auto;padding:16px}
 .tok .dot.on{background:var(--ok)}
 .tok.dead{opacity:.55;filter:grayscale(.8);border-color:#3a3a3a}
 .tok.dead .n{text-decoration:line-through}
-.tok.hl{border-color:var(--moon);box-shadow:0 0 0 3px #f2d98755,0 4px 14px #0007}
-.tok.target{border-color:var(--blood)}
-@media(max-width:600px){.board{--tw:70px;--tf:12px}.board.many{--tw:58px;--tf:11px}.board.many .tok{padding:4px 3px}}
-.board.many{--tw:80px;--tf:13px}
+.tok.hl{border-color:var(--moon);box-shadow:0 0 0 3px #f2d98755,0 3px 10px #0007}
+.board.many{--tw:74px;--tf:13px}
+@media(max-width:600px){.board{--tw:64px;--tf:12px}.board.many{--tw:56px;--tf:11px}}
 </style>
 
 <style>
@@ -498,8 +498,8 @@ function renderSetup(){
 function tokenHTML(p,showRole){const r=p.role&&R[p.role];const N=S.night||{};const ic=[];
  if(p.hm)ic.push('<i class="c" title="Hauptmann">★</i>');if(p.liebe)ic.push('<i class="l" title="verliebt">♥</i>');if(p.zauber)ic.push('<i class="z" title="verzaubert">♪</i>');if(p.inf)ic.push('<i class="k" title="infiziert">Inf</i>');if(p.vorbild)ic.push('<i title="Vorbild">Vorb.</i>');
  if(S.started&&p.alive&&S.ph&&S.ph.k==='night'){if(N.fressen===p.id)ic.push(`<i class="k">${N.infect?'Inf.':'Opfer'}</i>`);if(N.gbw===p.id)ic.push('<i class="k">GBW</i>');if(N.weiss===p.id)ic.push('<i class="k">WW</i>');if(N.klinge===p.id)ic.push('<i class="k">Klinge</i>');if(N.heal===p.id)ic.push('<i class="h">Heil</i>');if(N.gift===p.id)ic.push('<i class="g">Gift</i>');if(N.fuchs===p.id)ic.push('<i>Fuchs</i>')}
- const vis=showRole||!p.alive||S.over;const rt=r?r.n:'';
- return`<div class="tok ${r?'t-'+r.team:''} ${p.alive?'':'dead'} ${S.locked?'':'drag'}" data-p="${p.id}" style="left:${p.x*100}%;top:${p.y*100}%">${p.cid?`<span class="dot ${conns.has(p.cid)?'on':''}"></span>`:''}<div class="n">${esc(p.name)}</div>${rt?`<div class="r ${vis||!r?'':'blur'}">${vis||!r?esc(rt):'••••••'}</div>`:''}<div class="ic">${ic.join('')}</div></div>`}
+ const vis=r&&(showRole||!p.alive||S.over);
+ return`<div class="tok ${r?'t-'+r.team:''} ${p.alive?'':'dead'} ${S.locked?'':'drag'}" data-p="${p.id}" style="left:${p.x*100}%;top:${p.y*100}%">${p.cid?`<span class="dot ${conns.has(p.cid)?'on':''}"></span>`:''}<div class="n">${esc(p.name)}</div><div class="ic">${vis?`<span class="r">${esc(r.n)}</span>`:ic.join('')}</div></div>`}
 function renderBoard(el){const now=Date.now(),showAll=now<S.revealUntil;const n=S.players.length;el.style.height=n>16?`max(68vh,${Math.round(n*27)}px)`:'';
  const center=S.view==='game'&&S.ph?`<div class="center"><div class="orb"></div><h3>${S.ph.k==='night'?'Nacht':'Tag'} ${S.ph.n}</h3><p>${alive().length} von ${n} leben</p></div>`:`<div class="center"><div class="orb"></div><h3>Der Tisch</h3><p>${n} Plätze</p></div>`;
  el.classList.toggle('many',n>18);el.classList.toggle('day',!!(S.ph&&S.ph.k==='day'&&S.view==='game'));
@@ -623,11 +623,30 @@ $('v-game').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
  else if(x==='again')act(()=>{resetGameState();S.view='setup'})});
 
 /* Ziehen & Antippen auf dem Tisch */
+// Andocken: Kommt eine Person nah an eine andere, rastet sie direkt links, rechts, oberhalb oder unterhalb ein
+function snapPos(el,me,px,py,w,h){const R0=el.getBoundingClientRect(),GAP=3,others=[...el.querySelectorAll('.tok')].filter(o=>o!==me).map(o=>{const b=o.getBoundingClientRect();return{o,x:b.left-R0.left+b.width/2,y:b.top-R0.top+b.height/2,w:b.width,h:b.height}});
+ const lim=Math.max(22,Math.min(w,h)*.9);let best=null,bd=lim;
+ for(const q of others){const sx=(w+q.w)/2+GAP,sy=(h+q.h)/2+GAP;
+  for(const [cx,cy] of [[q.x-sx,q.y],[q.x+sx,q.y],[q.x,q.y-sy],[q.x,q.y+sy]]){const d=Math.hypot(cx-px,cy-py);if(d>=bd)continue;if(cx-w/2<0||cy-h/2<0||cx+w/2>R0.width||cy+h/2>R0.height)continue; // ragt aus dem Tisch
+   if(others.some(z=>Math.abs(z.x-cx)<(w+z.w)/2-1&&Math.abs(z.y-cy)<(h+z.h)/2-1))continue; // Platz schon belegt
+   bd=d;best={x:cx,y:cy,to:q.o}}}
+ if(best)return best;
+ // Liegt die Person frei auf einer anderen, rutscht sie auf den nächsten freien Andockplatz
+ const cpx=Math.min(R0.width-w/2,Math.max(w/2,px)),cpy=Math.min(R0.height-h/2,Math.max(h/2,py));
+ if(others.some(z=>Math.abs(z.x-cpx)<(w+z.w)/2-1&&Math.abs(z.y-cpy)<(h+z.h)/2-1)){let bd2=Infinity;
+  for(const q of others){const sx=(w+q.w)/2+GAP,sy=(h+q.h)/2+GAP;for(const [cx,cy] of [[q.x-sx,q.y],[q.x+sx,q.y],[q.x,q.y-sy],[q.x,q.y+sy]]){const d=Math.hypot(cx-cpx,cy-cpy);if(d>=bd2)continue;if(cx-w/2<0||cy-h/2<0||cx+w/2>R0.width||cy+h/2>R0.height)continue;if(others.some(z=>Math.abs(z.x-cx)<(w+z.w)/2-1&&Math.abs(z.y-cy)<(h+z.h)/2-1))continue;bd2=d;best={x:cx,y:cy,to:q.o}}}}
+ return best||{x:px,y:py,to:null}}
 function boardEvents(el){let drag=null;
  el.addEventListener('contextmenu',e=>{if(e.target.closest('.tok'))e.preventDefault()});
- el.addEventListener('pointerdown',e=>{const t=e.target.closest('.tok');if(!t)return;if(e.button===2){openSheet(t.dataset.p);return}drag={t,id:t.dataset.p,sx:e.clientX,sy:e.clientY,moved:false,r:el.getBoundingClientRect()};drag.lp=setTimeout(()=>{if(drag&&!drag.moved){drag.long=true;if(navigator.vibrate)try{navigator.vibrate(30)}catch{}openSheet(drag.id)}},550);t.setPointerCapture(e.pointerId)});
- el.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)<7)return;if(S.locked)return;drag.moved=true;clearTimeout(drag.lp);const x=Math.min(.97,Math.max(.03,(e.clientX-drag.r.left)/drag.r.width)),y=Math.min(.96,Math.max(.04,(e.clientY-drag.r.top)/drag.r.height));drag.t.style.left=x*100+'%';drag.t.style.top=y*100+'%';drag.x=x;drag.y=y});
- const end=e=>{if(!drag)return;const d=drag;drag=null;clearTimeout(d.lp);if(d.long)return;if(d.moved){act(()=>{const p=P(d.id);p.x=d.x;p.y=d.y;S.auto=false})}else if(e.type==='pointerup')tapPlayer(d.id)};
+ el.addEventListener('pointerdown',e=>{const t=e.target.closest('.tok');if(!t)return;if(e.button===2){openSheet(t.dataset.p);return}const r0=el.getBoundingClientRect(),tb=t.getBoundingClientRect();drag={t,id:t.dataset.p,sx:e.clientX,sy:e.clientY,moved:false,r:r0,ox:tb.left+tb.width/2-e.clientX,oy:tb.top+tb.height/2-e.clientY};drag.lp=setTimeout(()=>{if(drag&&!drag.moved){drag.long=true;if(navigator.vibrate)try{navigator.vibrate(30)}catch{}openSheet(drag.id)}},550);t.setPointerCapture(e.pointerId)});
+ el.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)<7)return;if(S.locked)return;if(!drag.moved){drag.moved=true;clearTimeout(drag.lp);drag.t.classList.add('moving')}
+  const R0=drag.r,tb=drag.t.getBoundingClientRect(),w=tb.width,h=tb.height;
+  let px=e.clientX+drag.ox-R0.left,py=e.clientY+drag.oy-R0.top;
+  const sn=snapPos(el,drag.t,px,py,w,h);px=sn.x;py=sn.y;
+  el.querySelectorAll('.tok.dock').forEach(o=>o!==sn.to&&o.classList.remove('dock'));if(sn.to)sn.to.classList.add('dock');
+  px=Math.min(R0.width-w/2,Math.max(w/2,px));py=Math.min(R0.height-h/2,Math.max(h/2,py));
+  const x=px/R0.width,y=py/R0.height;drag.t.style.left=x*100+'%';drag.t.style.top=y*100+'%';drag.x=x;drag.y=y});
+ const end=e=>{if(!drag)return;const d=drag;drag=null;clearTimeout(d.lp);d.t.classList.remove('moving');el.querySelectorAll('.tok.dock').forEach(o=>o.classList.remove('dock'));if(d.long)return;if(d.moved){act(()=>{const p=P(d.id);p.x=d.x;p.y=d.y;S.auto=false})}else if(e.type==='pointerup')tapPlayer(d.id)};
  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end)}
 boardEvents($('boardSetup'));boardEvents($('boardGame'));
 $('toast').addEventListener('click',e=>{if(e.target.closest('[data-undo]')){$('toast').classList.add('hide');undo()}});
