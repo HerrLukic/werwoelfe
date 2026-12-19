@@ -408,14 +408,18 @@ function applyDawn(){const o=dawnCompute(),N=S.night;o.fx.forEach(f=>f());
  if(!o.deaths.length)log('Niemand ist in dieser Nacht gestorben');
  S.dawnApplied=true}
 function kill(p,cause){if(!p||!p.alive)return;p.alive=false;p.cause=cause;if(cause==='vote'){S.voteDone=true;S.dayVote=null;p.voteDay=(S.ph||{n:0}).n}log(`${p.name} (${p.role?R[p.role].n:'Rolle unbekannt'}) ist ${CAUSE[cause]||cause}`);
- const ph=S.ph||{n:0};
+ // Rolle unbekannt (Karten ausgeteilt)? Dann zuerst die aufgedeckte Karte erfragen – die Rollen-Folgen kommen danach
+ if(p.role)roleDeath(p,cause);else S.pending.unshift({t:'reveal',pid:p.id,cause});
+ if(p.vorbild){const k=S.players.find(q=>q.role==='kind'&&q.alive);if(k&&!S.kindWolf){S.kindWolf=true;log(`Das Vorbild ist tot – ${k.name} (Wildes Kind) wird Werwolf`)}}
+ if(p.hm)S.pending.push({t:'hm',pid:p.id});
+ if(p.liebe){const o=S.players.find(q=>q.liebe&&q!==p&&q.alive);if(o)kill(o,'liebe')}}
+// Folgen, die von der Rolle der toten Person abhängen
+function roleDeath(p,cause){const ph=S.ph||{n:0};
  if(p.role==='engel'&&!S.winner){const night=['fressen','gbw','gift'].includes(cause)&&ph.n===1&&ph.k==='day',vote=cause==='vote'&&ph.n===firstDay()&&ph.k==='day';if(night||vote){S.winner='Der Engel gewinnt – er ist in der ersten Runde ausgeschieden!';log('Der Engel gewinnt')}}
  if(p.role==='ritter'&&(cause==='fressen'||cause==='gbw')){S.ritterPending=p.id;log('Die rostige Klinge wirkt in der nächsten Nacht')}
  if(p.role==='alter'&&['vote','gift','jaeger'].includes(cause)&&!S.powersLost){S.powersLost=true;log('Das Dorf verliert alle Fähigkeiten (der Alte wurde vom Dorf getötet)')}
- if(p.vorbild){const k=S.players.find(q=>q.role==='kind'&&q.alive);if(k&&!S.kindWolf){S.kindWolf=true;log(`Das Vorbild ist tot – ${k.name} (Wildes Kind) wird Werwolf`)}}
- if(p.role==='jaeger'&&!S.powersLost)S.pending.push({t:'jaeger',pid:p.id});
- if(p.hm)S.pending.push({t:'hm',pid:p.id});
- if(p.liebe){const o=S.players.find(q=>q.liebe&&q!==p&&q.alive);if(o)kill(o,'liebe')}}
+ if(p.role==='jaeger'&&!S.powersLost)S.pending.push({t:'jaeger',pid:p.id})}
+function revealRole(pid,r){const pd=S.pending.find(x=>x.t==='reveal'&&x.pid===pid),p=P(pid);if(!pd||!p)return;S.pending=S.pending.filter(x=>x!==pd);p.role=r;log(`Aufgedeckt: ${p.name} war ${R[r].n}`);roleDeath(p,pd.cause)}
 function foxResult(c){if(!c)return null;const g=[c,...neighbors(c)];if(g.some(p=>!p.role))return{g,unknown:true};return{g,hit:g.some(isWolf)}}
 function bearResult(){const b=S.players.find(p=>p.role==='baer');if(!b||!b.alive)return null;if(b.inf)return{growl:true,why:'Der Bärenführer ist infiziert.'};const nb=neighbors(b);if(nb.some(p=>!p.role))return{unknown:true,nb};return{growl:nb.some(isWolf),nb}}
 function winCheck(){if(S.winner)return S.winner;if(!S.started)return null;const al=alive();if(!al.length)return'Niemand hat überlebt – keiner gewinnt.';if(al.some(p=>!p.role))return null;
@@ -473,16 +477,16 @@ const NEED={
  hmwahl:()=>!S.players.some(p=>p.hm&&p.alive)&&'Es wurde noch kein Hauptmann gewählt.',
  vote:()=>!S.voteDone&&(S.dayVote?`Noch nicht hingerichtet – „Weiter“ richtet ${P(S.dayVote)?.name||''} hin und deckt die Karte auf.`:'Noch niemand gewählt. Bei Gleichstand „Niemand hingerichtet“ drücken.')
 };
-function missing(){const id=S.ph.ids[S.ph.i],m=[],f=NEED[id],r=f&&f();if(r)m.push(r);if(S.pending.length)m.push('Noch offen: '+S.pending.map(pd=>pd.t==='jaeger'?'der Schuss des Jägers':'der neue Hauptmann').join(', ')+'.');return m}
+function missing(){const id=S.ph.ids[S.ph.i],m=[],f=NEED[id],r=f&&f();if(r)m.push(r);if(S.pending.length)m.push('Noch offen: '+S.pending.map(pd=>pd.t==='jaeger'?'der Schuss des Jägers':pd.t==='reveal'?`die aufgedeckte Karte von ${P(pd.pid)?.name}`:'der neue Hauptmann').join(', ')+'.');return m}
 let skipArm=null;const stepKey=()=>S.ph.k+S.ph.n+':'+S.ph.i;
 function execVote(){const p=P(S.dayVote);if(!p||S.voteDone)return;act(()=>kill(p,'vote'));toast(`${p.name} wurde hingerichtet`,true)}
 function tryNext(){if(S.ph.ids[S.ph.i]==='vote'&&S.dayVote&&!S.voteDone){execVote();if(S.pending.length)return}const m=missing();if(m.length&&skipArm!==stepKey()){skipArm=stepKey();render();return}skipArm=null;nextStep()}
 
 /* Antippen auf dem Tisch: Gibt es im Schritt genau eine passende Aktion, wird sie sofort ausgeführt */
 // Große Rollenkarte (z. B. für die Seherin): zeigt nur die Rolle, keine Markierungen
-function showRoleCard(p){const r=p.role&&R[p.role],c=$('rolecard');c.className=r?'t-'+r.team:'';c.innerHTML=r?`<div><div class="big">${r.ab}</div><h2>${esc(r.n)}</h2><p>Tippen zum Schließen</p></div>`:`<div><h2>Rolle noch nicht eingetragen</h2><p>Lange drücken auf die Person, um sie einzutragen. Tippen zum Schließen</p></div>`;c.classList.remove('hide');openedAt=Date.now();if(r&&S.ph){const k='seen'+S.ph.n;if(S.night[k]!==p.id){S.night[k]=p.id;log(`Die Seherin sieht ${p.name}: ${r.n}`);save()}}}
+function showRoleCard(p){const r=p.role&&R[p.role],c=$('rolecard');c.className=r?'t-'+r.team:'';c.innerHTML=r?`<div><div class="big">${r.ab}</div><h2>${esc(r.n)}</h2><p>Tippen zum Schließen</p></div>`:`<div><h2 style="font-size:clamp(30px,5vw,48px)">Rolle von ${esc(p.name)} noch nicht eingetragen</h2><p style="color:var(--muted);font-size:17px">Schau dir die echte Karte an und trag sie hier ein. Danach erscheint die Rolle groß für die Seherin.</p><div class="row" style="justify-content:center;max-width:720px;margin:16px auto 0">${ROLES.filter(x=>freeSlots(x.id)>0).map(x=>`<button data-card-role="${x.id}" data-card-p="${p.id}">${x.n}</button>`).join('')}</div><p>Tippen außerhalb der Knöpfe zum Schließen</p></div>`;c.classList.remove('hide');openedAt=Date.now();if(r&&S.ph){const k='seen'+S.ph.n;if(S.night[k]!==p.id){S.night[k]=p.id;log(`Die Seherin sieht ${p.name}: ${r.n}`);save()}}}
 // Nach dem Antippen feuert der Browser noch einen Klick nach – den ignorieren, sonst schließt sich das Fenster sofort wieder
-$('rolecard').addEventListener('click',()=>{if(Date.now()-openedAt<500)return;$('rolecard').classList.add('hide')});
+$('rolecard').addEventListener('click',e=>{if(Date.now()-openedAt<500)return;const b=e.target.closest('[data-card-role]');if(b){const p=P(b.dataset.cardP);act(()=>{p.role=b.dataset.cardRole;log(`${p.name} ist ${R[p.role].n}`)});showRoleCard(p);return}$('rolecard').classList.add('hide')});
 function tapPlayer(id){const p=P(id);if(!p)return;if(!S.started||S.view!=='game'||S.over){openSheet(id);return}
  {const st0=STEP[S.ph.ids[S.ph.i]];if(st0.showCard&&!S.pending.length&&p.alive){showRoleCard(p);return}}
  const acts=sheetActs(p).filter(a=>!a.assign);
@@ -531,7 +535,7 @@ function renderGame(){const ph=S.ph,id=ph.ids[ph.i],st=STEP[id];
  let b='';const w=winCheck();
  if(w&&!S.over&&w!==S.ignoreWin)b+=`<div class="win"><b>${esc(w)}</b><div class="row" style="margin-top:8px"><button class="pri" data-x="end">Spiel beenden & alle Rollen zeigen</button><button data-x="ignoreWin">Weiterspielen</button></div></div>`;
  if(S.over)b+=`<div class="win"><b>Spiel beendet.</b> ${esc(w||'')}<div class="row" style="margin-top:8px"><button class="pri" data-x="again">Neue Runde mit denselben Spielern</button></div></div>`;
- for(const pd of S.pending){const p=P(pd.pid);b+=`<div class="pend"><b>${pd.t==='jaeger'?`Jäger ${esc(p?.name)} schießt`:`Hauptmann ${esc(p?.name)} ist tot`}:</b> ${pd.t==='jaeger'?'Tippe das Opfer an.':'Tippe den Nachfolger an.'}<div class="row" style="margin-top:6px"><button data-x="skipPend" data-v="${pd.pid}">${pd.t==='jaeger'?'Jäger verzichtet':'Kein Nachfolger'}</button></div></div>`}
+ for(const pd of S.pending){const p=P(pd.pid);if(pd.t==='reveal'){b+=`<div class="pend"><b>${esc(p?.name)} ist tot – welche Karte wird aufgedeckt?</b><div class="row" style="margin-top:8px">${ROLES.filter(r=>freeSlots(r.id)>0).map(r=>`<button data-x="reveal" data-p="${pd.pid}" data-v="${r.id}">${r.n}</button>`).join('')}</div></div>`;continue}b+=`<div class="pend"><b>${pd.t==='jaeger'?`Jäger ${esc(p?.name)} schießt`:`Hauptmann ${esc(p?.name)} ist tot`}:</b> ${pd.t==='jaeger'?'Tippe das Opfer an.':'Tippe den Nachfolger an.'}<div class="row" style="margin-top:6px"><button data-x="skipPend" data-v="${pd.pid}">${pd.t==='jaeger'?'Jäger verzichtet':'Kein Nachfolger'}</button></div></div>`}
  if(S.powersLost)b+='<div class="note">Das Dorf hat seine Fähigkeiten verloren (der Alte wurde vom Dorf getötet).</div>';
  $('banners').innerHTML=b;
  renderBoard($('boardGame'));
@@ -632,6 +636,7 @@ $('v-game').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
  if(x==='next')tryNext();else if(x==='prev'){skipArm=null;prevStep()}
  else if(x==='novote')act(()=>{S.dayVote=null;S.voteDone=true;log('Niemand wurde hingerichtet')});
  else if(x==='execVote')execVote();
+ else if(x==='reveal')act(()=>revealRole(b.dataset.p,b.dataset.v));
  else if(x==='dawn')act(()=>applyDawn());
  else if(x==='infect')act(()=>S.night.infect=!S.night.infect);
  else if(x==='ws')act(()=>{S.wsSide=b.dataset.v;log(`Wolfshund wählt: ${b.dataset.v==='wolf'?'Werwölfe':'Dorf'}`)});
