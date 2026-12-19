@@ -362,22 +362,26 @@ function addPlayer(name,extra){const p=Object.assign({id:rand(6),name:name.trim(
 
 /* ===================== Phasen ===================== */
 const firstDay=()=>inDeck('engel')&&S.engelStart?0:1;
-function stepsFor(k,n){const ids=[];
+// Schritte einer Phase. Rollen, deren Karten schon aufgedeckt (tot) sind, werden nicht mehr aufgerufen –
+// das ganze Dorf weiß ja, dass sie weg sind. Ebenso entfallen Dorf-Fähigkeiten, wenn das Dorf sie verloren hat.
+// Weiter aufgerufen werden Rollen, deren verbrauchte Fähigkeit geheim ist (Hexe ohne Tränke, Urwolf nach der Infektion, Fuchs ohne Fähigkeit).
+function inGame(r){return inDeck(r)&&roleState(r)!=='tot'}
+function stepsFor(k,n){const ids=[];const village=r=>inGame(r)&&!S.powersLost;
  if(k==='night'){ids.push('intro');
   if(n>1&&S.ritterPending)ids.push('klinge');
-  if(n===1&&inDeck('amor'))ids.push('amor','paar');
-  if(inDeck('seherin'))ids.push('seherin');
-  if(n===1){if(inDeck('schwester'))ids.push('schwestern');if(inDeck('kind'))ids.push('kind');if(inDeck('baer'))ids.push('baer1');if(inDeck('wolfshund'))ids.push('wolfshund')}
+  if(n===1&&inGame('amor'))ids.push('amor','paar');
+  if(village('seherin'))ids.push('seherin');
+  if(n===1){if(inGame('schwester'))ids.push('schwestern');if(inGame('kind'))ids.push('kind');if(inGame('baer'))ids.push('baer1');if(inGame('wolfshund'))ids.push('wolfshund')}
   ids.push('wolves');
-  if(inDeck('weiss')&&n%2===0)ids.push('weiss');
-  if(inDeck('urwolf'))ids.push('urwolf');
-  if(inDeck('gbw'))ids.push('gbw');
-  if(inDeck('hexe'))ids.push('hexe');
-  if(inDeck('fuchs'))ids.push('fuchs');
-  if(inDeck('floete'))ids.push('floete','bezaubert');
+  if(inGame('weiss')&&n%2===0)ids.push('weiss');
+  if(inGame('urwolf'))ids.push('urwolf');
+  if(inGame('gbw')&&!anyWolfDead())ids.push('gbw');
+  if(village('hexe'))ids.push('hexe');
+  if(village('fuchs'))ids.push('fuchs');
+  if(inGame('floete'))ids.push('floete','bezaubert');
  }else{
   if(n===0)ids.push('tag0');else ids.push('dawn');
-  if(n>0&&inDeck('baer'))ids.push('baerT');
+  if(n>0&&village('baer'))ids.push('baerT');
   if(S.useHM&&!S.hmElected)ids.push('hmwahl');
   ids.push('vote');
  }
@@ -602,10 +606,9 @@ function resetGameState(){S.started=false;S.over=false;S.ph=null;S.night={};S.us
  S.players.forEach(p=>Object.assign(p,{role:null,alive:true,liebe:false,zauber:false,inf:false,hm:false,vorbild:false,alterLife:1,cause:''}))}
 function startGame(){if(deckTotal()!==S.players.length)return;
  act(()=>{resetGameState();S.started=true;S.gid=rand(6);
-  if(S.mode==='random'){const d=[];ROLES.forEach(r=>{for(let i=0;i<(S.deck[r.id]||0);i++)d.push(r.id)});for(let i=d.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[d[i],d[j]]=[d[j],d[i]]}S.players.forEach((p,i)=>p.role=d[i]);S.revealUntil=Date.now()+8000}
+  if(S.mode==='random'){const d=[];ROLES.forEach(r=>{for(let i=0;i<(S.deck[r.id]||0);i++)d.push(r.id)});for(let i=d.length-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[d[i],d[j]]=[d[j],d[i]]}S.players.forEach((p,i)=>p.role=d[i])}
   S.locked=true;S.view='game';log(`Spiel gestartet mit ${S.players.length} Spielern`);
   if(inDeck('engel')&&S.engelStart)enterPhase('day',0);else enterPhase('night',1)});
- setTimeout(()=>{if(S.view==='game')render()},8100);
  if(S.mode==='random'&&S.players.some(p=>!(p.cid&&conns.has(p.cid))))dealPanel()}
 function suggest(){const n=S.players.length;if(!n){toast('Erst Spieler eintragen');return}act(()=>{const d={};let c=0;for(let i=0;i<PRIO.length&&c<n;i++){const r=PRIO[i];if(r==='schwester'&&!d.schwester&&n-c<2)continue;d[r]=(d[r]||0)+1;c++}S.deck=d})}
 
