@@ -249,6 +249,7 @@ main{max-width:1320px;margin:0 auto;padding:16px}
 .pfoot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .pfoot button{background:#10181e;border-color:#1f2b33;color:#8b979e;font-size:14px}
 #pAbility{font-size:14px;color:#9aa6ad;max-width:320px;margin-top:8px}
+#pAbilityBtn{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 </style>
 <section id="v-player" class="hide">
   <div>
@@ -266,7 +267,7 @@ main{max-width:1320px;margin:0 auto;padding:16px}
       <div id="pAbility" class="hide"></div>
     </div>
     <div class="row">
-      <button id="pAbilityBtn" class="hide">Fähigkeit</button>
+      <button id="pAbilityBtn" class="hide">Fähigkeit (halten)</button>
       <button id="pRename" class="hide">Name ändern</button>
     </div>
   </div>
@@ -638,7 +639,7 @@ $('btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText(joinUrl()
 const jm=location.hash.match(/join=([\w-]+)/);const isPlayer=!!jm;
 function playerMode(hostId){show('v-player');document.title='Düsterwald';
  let cid=store.get('wwd-cid');if(!cid){cid=rand(12);store.set('wwd-cid',cid)}
- let myName=store.get('wwd-name')||'',pp=null,conn=null,retry=null,lastRole='',hideT=null,abT=null,removed=false;
+ let myName=store.get('wwd-name')||'',pp=null,conn=null,retry=null,lastRole='',hideT=null,removed=false;
  const st=m=>$('pStatus').textContent=m;
  const askName=()=>{$('pForm').classList.remove('hide');$('pName').value=myName;$('pName').focus()};
  $('pForm').addEventListener('submit',e=>{e.preventDefault();const v=$('pName').value.trim().slice(0,24);if(!v)return;myName=v;store.set('wwd-name',v);$('pForm').classList.add('hide');$('pTitle').textContent=v;if(conn&&conn.open)conn.send({t:'name',cid,name:v});else connect()});
@@ -650,7 +651,10 @@ function playerMode(hostId){show('v-player');document.title='Düsterwald';
  $('pCard').addEventListener('pointerdown',holdOn);
  for(const ev of['pointerup','pointercancel','lostpointercapture'])$('pCard').addEventListener(ev,holdOff);
  $('pCard').addEventListener('contextmenu',e=>e.preventDefault());
- $('pAbilityBtn').onclick=()=>{const a=$('pAbility');a.classList.remove('hide');clearTimeout(abT);abT=setTimeout(()=>a.classList.add('hide'),6000)};
+ // Fähigkeit nur sichtbar, solange der Knopf gedrückt ist
+ $('pAbilityBtn').addEventListener('pointerdown',e=>{e.preventDefault();$('pAbility').classList.remove('hide');try{$('pAbilityBtn').setPointerCapture(e.pointerId)}catch{}});
+ for(const ev of['pointerup','pointercancel','lostpointercapture'])$('pAbilityBtn').addEventListener(ev,()=>$('pAbility').classList.add('hide'));
+ $('pAbilityBtn').addEventListener('contextmenu',e=>e.preventDefault());
  function onData(d){if(!d)return;if(d.t==='removed'){removed=true;st('Du wurdest vom Spielleiter entfernt.');$('pCard').classList.add('hide');return}if(d.t==='full'){st('Das Spiel ist voll (28 Spieler).');return}if(d.t==='running'){st('Das Spiel läuft bereits. Beitreten geht erst wieder zur nächsten Runde.');$('pForm').classList.add('hide');return}
   if(d.t!=='state')return;if(d.joined===false){st('Verbunden. Trag deinen Namen ein.');return}if(d.name){myName=d.name;store.set('wwd-name',d.name);$('pTitle').textContent=d.name}$('pRename').classList.toggle('hide',!!d.started);if(d.started)$('pForm').classList.add('hide');
   if(!d.started){st('Du bist dabei. Warte auf den Spielstart…');$('pCard').classList.add('hide');$('pAbilityBtn').classList.add('hide');lastRole='';return}
