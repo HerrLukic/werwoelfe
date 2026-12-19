@@ -159,7 +159,7 @@ main{max-width:1320px;margin:0 auto;padding:16px}
 .board.day .center .orb{background:radial-gradient(circle,#fff3c4,#f6b94a 60%,#e08a2c);box-shadow:0 0 70px 14px #f6b94a44}
 .board .center h3{font-size:clamp(24px,4vw,40px);color:var(--moon)}
 .board .center p{margin:2px 0 0;color:var(--muted);font-size:14px}
-.tok{position:absolute;transform:translate(-50%,-50%);width:var(--tw,92px);padding:6px 6px 5px;border-radius:14px;background:#1b2c3a;border:2px solid #34505f;text-align:center;cursor:pointer;box-shadow:0 4px 14px #0007;touch-action:none}
+.tok{-webkit-touch-callout:none;-webkit-user-select:none;position:absolute;transform:translate(-50%,-50%);width:var(--tw,92px);padding:6px 6px 5px;border-radius:14px;background:#1b2c3a;border:2px solid #34505f;text-align:center;cursor:pointer;box-shadow:0 4px 14px #0007;touch-action:none}
 .tok.drag{cursor:grab;border-style:dashed}
 .tok .n{font-weight:800;font-size:var(--tf,14px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tok .r{font-size:12px;line-height:1.2;margin-top:2px;color:var(--tc,var(--muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
@@ -232,7 +232,9 @@ main{max-width:1320px;margin:0 auto;padding:16px}
 .acts button{font-size:17px;text-align:left}
 .dealrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border-radius:10px;background:var(--bg2);margin:6px 0}
 .dealrow .rv{font-weight:800;color:var(--tc)}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--moon);color:#1b1608;padding:10px 16px;border-radius:12px;font-weight:700;z-index:60;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--moon);color:#1b1608;padding:10px 16px;border-radius:12px;font-weight:700;z-index:60;max-width:92vw;display:flex;gap:10px;align-items:center}
+#toast button{min-height:36px;padding:4px 12px;background:#1b1608;color:var(--moon);border:0;font-weight:700;white-space:nowrap}
+.res.warn{background:#3d2e10;color:#ffe2a6}.res.stop{background:#4a1c1a;color:#ffd4d0;border:1px solid var(--blood)}
 </style>
 <div class="ov hide" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div id="toast" class="hide"></div>
@@ -313,7 +315,7 @@ const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k
 function loadScript(src){return new Promise((res,rej)=>{if([...document.scripts].some(s=>s.src===src&&s.dataset.ok)){res();return}const s=document.createElement('script');s.src=src;s.onload=()=>{s.dataset.ok=1;res()};s.onerror=()=>{s.remove();rej(new Error('Laden fehlgeschlagen'))};document.head.appendChild(s)})}
 function peerOpts(){try{return JSON.parse(store.get('wwd-peer-opts')||'null')||{}}catch{return{}}}
 let toastT;
-function toast(m){const t=$('toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),2600)}
+function toast(m,canUndo){const t=$('toast');t.innerHTML=`<span>${esc(m)}</span>${canUndo?'<button data-undo>Rückgängig</button>':''}`;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),canUndo?4500:2600)}
 
 /* ===================== Zustand ===================== */
 function fresh(){return{view:'start',players:[],deck:{},mode:'random',useHM:true,engelStart:true,locked:false,auto:true,online:false,hostId:null,baseUrl:'',started:false,over:false,gid:null,revealUntil:0,ph:null,night:{},used:{},fuchsLost:false,powersLost:false,ritterPending:null,wsSide:null,kindWolf:false,hmElected:false,pending:[],dawnApplied:false,winner:null,log:[]}}
@@ -373,7 +375,7 @@ function stepsFor(k,n){const ids=[];
   ids.push('vote');
  }
  return ids}
-function enterPhase(k,n){S.ph={k,n,i:0,ids:stepsFor(k,n)};S.dawnApplied=false;if(k==='night'){S.night={charm:[],hadKlinge:S.ph.ids.includes('klinge')};log('Die Nacht beginnt')}else log(n===0?'Erster Tag beginnt':'Der Morgen bricht an')}
+function enterPhase(k,n){S.ph={k,n,i:0,ids:stepsFor(k,n)};S.dawnApplied=false;S.voted=false;if(k==='night'){S.night={charm:[],hadKlinge:S.ph.ids.includes('klinge')};log('Die Nacht beginnt')}else log(n===0?'Erster Tag beginnt':'Der Morgen bricht an')}
 function nextStep(){act(()=>{const id=S.ph.ids[S.ph.i];if(id==='dawn'&&!S.dawnApplied)applyDawn();if(S.ph.i<S.ph.ids.length-1){S.ph.i++;return}if(S.ph.k==='night')enterPhase('day',S.ph.n);else enterPhase('night',S.ph.n+1)});closeSheet();window.scrollTo({top:0,behavior:'smooth'})}
 function prevStep(){if(S.ph.i>0)act(()=>S.ph.i--)}
 
@@ -394,7 +396,7 @@ function applyDawn(){const o=dawnCompute(),N=S.night;o.fx.forEach(f=>f());
  o.deaths.forEach(([id,c])=>kill(P(id),c));
  if(!o.deaths.length)log('Niemand ist in dieser Nacht gestorben');
  S.dawnApplied=true}
-function kill(p,cause){if(!p||!p.alive)return;p.alive=false;p.cause=cause;log(`${p.name} (${p.role?R[p.role].n:'Rolle unbekannt'}) ist ${CAUSE[cause]||cause}`);
+function kill(p,cause){if(!p||!p.alive)return;p.alive=false;p.cause=cause;if(cause==='vote')S.voted=true;log(`${p.name} (${p.role?R[p.role].n:'Rolle unbekannt'}) ist ${CAUSE[cause]||cause}`);
  const ph=S.ph||{n:0};
  if(p.role==='engel'&&!S.winner){const night=['fressen','gbw','gift'].includes(cause)&&ph.n===1&&ph.k==='day',vote=cause==='vote'&&ph.n===firstDay()&&ph.k==='day';if(night||vote){S.winner='Der Engel gewinnt – er ist in der ersten Runde ausgeschieden!';log('Der Engel gewinnt')}}
  if(p.role==='ritter'&&(cause==='fressen'||cause==='gbw')){S.ritterPending=p.id;log('Die rostige Klinge wirkt in der nächsten Nacht')}
@@ -416,7 +418,7 @@ function winCheck(){if(S.winner)return S.winner;if(!S.started)return null;const 
 /* ===================== Schritte ===================== */
 const pick=(key,label,opt={})=>({l:label,act:p=>{S.night[key]=S.night[key]===p.id?null:p.id;if(S.night[key])log(`${label}: ${p.name}`)},on:p=>S.night[key]===p.id,...opt});
 const STEP={
- intro:{t:'Die Nacht bricht herein',say:'Es wird Nacht in Düsterwald. Alle schließen die Augen.',note:()=>S.ph.n===1&&S.mode==='manual'?'Tipp: Trage beim Aufrufen jeder Rolle ein, wer aufwacht – tippe dazu die Person an.':''},
+ intro:{t:'Die Nacht bricht herein',say:'Es wird Nacht in Düsterwald. Alle schließen die Augen.',note:()=>S.ph.n===1&&S.mode==='manual'?'Tipp: Trage beim Aufrufen jeder Rolle ein, wer aufwacht. Das Tool zeigt dir in jedem Schritt, wie.':''},
  klinge:{t:'Die rostige Klinge',role:'ritter',say:'(nicht vorlesen) Der Werwolf, der dem Ritter am nächsten saß, stirbt in dieser Nacht.',panel:()=>{const r=P(S.ritterPending),w=r&&nearestWolf(r);return w?`<div class="res bad">Vorschlag: ${esc(w.name)} (der Werwolf, der ${esc(r.name)} am nächsten saß)</div><button data-x="klingeOk" data-p="${w.id}">${S.night.klinge===w.id?'✓ ':''}${esc(w.name)} stirbt</button>`:'<div class="note">Kein lebender Werwolf gefunden (Rollen evtl. noch nicht eingetragen). Tippe die Person an.</div>'},acts:[pick('klinge','Stirbt durch die rostige Klinge')]},
  amor:{t:'Amor erwacht',role:'amor',say:'Amor erwacht und zeigt auf zwei Spieler, die sich unsterblich verlieben. Dann schläft Amor wieder ein.',acts:[{l:'Verlieben',act:p=>{p.liebe=!p.liebe;if(p.liebe)log(`${p.name} ist verliebt`)},on:p=>p.liebe}],panel:()=>{const l=S.players.filter(p=>p.liebe);return`<div class="res">Verliebt: ${names(l)}${l.length>2?' – mehr als zwei!':''}</div>`}},
  paar:{t:'Das Liebespaar',say:'Ich tippe die Verliebten an. Sie erwachen, erkennen sich und schlafen wieder ein.',panel:()=>`<div class="res">Verliebt: ${names(S.players.filter(p=>p.liebe))}</div>`},
@@ -443,8 +445,33 @@ const STEP={
  dawn:{t:'Das Dorf erwacht',say:'Es wird Morgen in Düsterwald. Alle öffnen die Augen…',panel:()=>{if(S.dawnApplied){return'<div class="res good">Die Nacht ist ausgewertet. Opfer und Ereignisse stehen im Protokoll.</div>'}const o=dawnCompute();return`${o.deaths.length?o.deaths.map(([id,c])=>`<div class="res bad">${esc(P(id).name)} ist ${CAUSE[c]}.</div>`).join(''):'<div class="res good">Niemand ist gestorben.</div>'}${o.notes.map(n=>`<div class="note">${esc(n)}</div>`).join('')}<button class="red" data-x="dawn" style="width:100%">Auswerten und Karten aufdecken</button><div class="note">Verliebte, Jäger und Hauptmann werden danach automatisch berücksichtigt.</div>`}},
  baerT:{t:'Der Bär',role:'baer',say:'Brummt der Bär heute Morgen?',panel:()=>{if(S.powersLost)return'<div class="res">Das Dorf hat seine Fähigkeiten verloren.</div>';const r=bearResult();if(!r)return'<div class="res">Der Bärenführer lebt nicht (mehr) – kein Knurren.</div>';if(r.unknown)return`<div class="res">Nachbarn: ${names(r.nb)} – Rollen nicht vollständig eingetragen.</div>`;return`<div class="res ${r.growl?'bad':'good'}">${r.growl?'Grrrr! Der Bär knurrt.':'Stille. Der Bär bleibt ruhig.'}</div>${r.nb?`<div class="note">Nachbarn: ${names(r.nb)}</div>`:`<div class="note">${esc(r.why)}</div>`}`}},
  hmwahl:{t:'Hauptmann wählen',say:'Wer möchte Hauptmann werden? Das Dorf stimmt ab. Die Stimme des Hauptmanns zählt doppelt.',acts:[{l:'Zum Hauptmann wählen',act:p=>{S.players.forEach(q=>q.hm=false);p.hm=true;S.hmElected=true;log(`${p.name} ist Hauptmann`)},on:p=>p.hm}],panel:()=>`<div class="res">Hauptmann: ${names(S.players.filter(p=>p.hm))}</div>`},
- vote:{t:'Diskussion & Abstimmung',say:'Wer ist ein Werwolf? Diskutiert – dann zeigt auf Kommando alle gleichzeitig auf einen Verdächtigen.',note:()=>'Bei Gleichstand: Stichwahl zwischen den Gleichplatzierten. Erneuter Gleichstand: niemand stirbt (der Hauptmann entscheidet Gleichstände).',acts:[{l:'Vom Dorf hingerichtet',act:p=>kill(p,'vote'),hide:p=>!p.alive,close:true}],panel:()=>{const v=S.players.filter(p=>!p.alive&&p.cause==='vote');return`<div class="res">${v.length?'Bisher hingerichtet: '+names(v):'Noch niemand hingerichtet.'}</div>`}}
+ vote:{t:'Diskussion & Abstimmung',say:'Wer ist ein Werwolf? Diskutiert – dann zeigt auf Kommando alle gleichzeitig auf einen Verdächtigen.',note:()=>'Bei Gleichstand: Stichwahl zwischen den Gleichplatzierten. Erneuter Gleichstand: niemand stirbt (der Hauptmann entscheidet Gleichstände).',acts:[{l:'Vom Dorf hingerichtet',act:p=>kill(p,'vote'),hide:p=>!p.alive}],panel:()=>{const v=S.players.filter(p=>!p.alive&&p.cause==='vote');return`<div class="res">${v.length?'Bisher hingerichtet: '+names(v):'Noch niemand hingerichtet.'}</div><button data-x="novote" class="${S.voted&&!S.players.some(p=>p.cause==='vote'&&!p.alive)?'on':''}">Niemand hingerichtet (Gleichstand)</button>`}}
 };
+
+/* ===================== Pflichtangaben (Schutz vor versehentlichem Weiterklicken) ===================== */
+const relevant=r=>inDeck(r)&&roleState(r)!=='tot'&&!(S.powersLost&&R[r].team==='dorf');
+const NEED={
+ klinge:()=>!S.night.klinge&&'Noch nicht markiert, welcher Werwolf durch die rostige Klinge stirbt.',
+ amor:()=>relevant('amor')&&S.players.filter(p=>p.liebe).length!==2&&'Es sind noch nicht genau zwei Personen verliebt.',
+ kind:()=>relevant('kind')&&!S.players.some(p=>p.vorbild)&&'Das Wilde Kind hat noch kein Vorbild.',
+ wolfshund:()=>relevant('wolfshund')&&!S.wsSide&&'Der Wolfshund hat sich noch nicht entschieden.',
+ wolves:()=>!S.night.fressen&&'Noch kein Opfer der Werwölfe markiert.',
+ gbw:()=>relevant('gbw')&&!anyWolfDead()&&!S.night.gbw&&'Der große böse Wolf hat noch kein zweites Opfer.',
+ fuchs:()=>relevant('fuchs')&&!S.fuchsLost&&!S.night.fuchs&&'Noch nicht markiert, auf wen der Fuchs zeigt.',
+ floete:()=>{if(!relevant('floete'))return false;const need=Math.min(2,alive().filter(p=>!p.zauber&&p.role!=='floete').length+(S.night.charm||[]).length);return(S.night.charm||[]).length<need&&'Der Flötenspieler hat noch keine zwei Personen verzaubert.'},
+ hmwahl:()=>!S.players.some(p=>p.hm&&p.alive)&&'Es wurde noch kein Hauptmann gewählt.',
+ vote:()=>!S.voted&&'Noch niemand hingerichtet. Bei Gleichstand „Niemand hingerichtet“ wählen.'
+};
+function missing(){const id=S.ph.ids[S.ph.i],m=[],f=NEED[id],r=f&&f();if(r)m.push(r);if(S.pending.length)m.push('Noch offen: '+S.pending.map(pd=>pd.t==='jaeger'?'der Schuss des Jägers':'der neue Hauptmann').join(', ')+'.');return m}
+let skipArm=null;const stepKey=()=>S.ph.k+S.ph.n+':'+S.ph.i;
+function tryNext(){const m=missing();if(m.length&&skipArm!==stepKey()){skipArm=stepKey();render();return}skipArm=null;nextStep()}
+
+/* Antippen auf dem Tisch: Gibt es im Schritt genau eine passende Aktion, wird sie sofort ausgeführt */
+function tapPlayer(id){const p=P(id);if(!p)return;if(!S.started||S.view!=='game'||S.over){openSheet(id);return}
+ const acts=sheetActs(p).filter(a=>!a.assign);
+ if(acts.length===1&&!(acts[0].warn&&acts[0].warn(p))){const a=acts[0],was=a.on?a.on(p):false;act(()=>a.act(p));toast(`${p.name}: ${a.l}${was?' – entfernt':' ✓'}`,true);return}
+ openSheet(id)}
+function tapHint(st){const vis=(st.acts||[]).filter(a=>!(a.hide&&a.hide({alive:true})));if(vis.length===1)return`<div class="note"><b>Antippen</b> = „${esc(vis[0].l)}“ · <b>lange drücken</b> = Rolle und alle Details</div>`;if(vis.length>1)return'<div class="note">Person antippen und auswählen, was passiert.</div>';return'<div class="note">Person antippen = Rolle und Details anzeigen.</div>'}
 
 /* ===================== Rendering ===================== */
 const views=['v-start','v-setup','v-game','v-player'];
@@ -486,7 +513,7 @@ function renderGame(){const ph=S.ph,id=ph.ids[ph.i],st=STEP[id];
  let b='';const w=winCheck();
  if(w&&!S.over&&w!==S.ignoreWin)b+=`<div class="win"><b>${esc(w)}</b><div class="row" style="margin-top:8px"><button class="pri" data-x="end">Spiel beenden & alle Rollen zeigen</button><button data-x="ignoreWin">Weiterspielen</button></div></div>`;
  if(S.over)b+=`<div class="win"><b>Spiel beendet.</b> ${esc(w||'')}<div class="row" style="margin-top:8px"><button class="pri" data-x="again">Neue Runde mit denselben Spielern</button></div></div>`;
- for(const pd of S.pending){const p=P(pd.pid);b+=`<div class="pend"><b>${pd.t==='jaeger'?`Jäger ${esc(p?.name)} schießt`:`Hauptmann ${esc(p?.name)} ist tot`}:</b> ${pd.t==='jaeger'?'Tippe das Opfer an und wähle „Vom Jäger erschossen“.':'Tippe den Nachfolger an und wähle „Wird neuer Hauptmann“.'}<div class="row" style="margin-top:6px"><button data-x="skipPend" data-v="${pd.pid}">${pd.t==='jaeger'?'Jäger verzichtet':'Kein Nachfolger'}</button></div></div>`}
+ for(const pd of S.pending){const p=P(pd.pid);b+=`<div class="pend"><b>${pd.t==='jaeger'?`Jäger ${esc(p?.name)} schießt`:`Hauptmann ${esc(p?.name)} ist tot`}:</b> ${pd.t==='jaeger'?'Tippe das Opfer an.':'Tippe den Nachfolger an.'}<div class="row" style="margin-top:6px"><button data-x="skipPend" data-v="${pd.pid}">${pd.t==='jaeger'?'Jäger verzichtet':'Kein Nachfolger'}</button></div></div>`}
  if(S.powersLost)b+='<div class="note">Das Dorf hat seine Fähigkeiten verloren (der Alte wurde vom Dorf getötet).</div>';
  $('banners').innerHTML=b;
  renderBoard($('boardGame'));
@@ -494,9 +521,9 @@ function renderGame(){const ph=S.ph,id=ph.ids[ph.i],st=STEP[id];
  const roles=stepRoles(st);let tag='';
  if(roles.length===1){const rs=roleState(roles[0]);const lost=S.powersLost&&R[roles[0]].team==='dorf';tag=rs==='tot'?'<span class="tag">tot – zum Schein aufrufen</span>':rs==='offen'?'<span class="tag">noch nicht eingetragen</span>':lost?'<span class="tag">Fähigkeit verloren – zum Schein aufrufen</span>':`<span class="tag live">${names(withRole(roles[0]).filter(p=>p.alive))}</span>`}
  const say=typeof st.say==='function'?st.say():st.say,note=st.note?st.note():'';
- const manual=roles.some(r=>freeSlots(r)>0)?`<div class="note">Rolle noch offen: Tippe die Person an, die aufwacht, und trage „${roles.filter(r=>freeSlots(r)>0).map(r=>R[r].n).join('“ / „')}“ ein.</div>`:'';
- $('stepcard').innerHTML=`<div class="phase"><span>${ph.k==='night'?'Nacht':'Tag'} ${ph.n} · Schritt ${ph.i+1}/${ph.ids.length}</span>${tag}</div><h2>${esc(st.t)}</h2>${say?`<div class="say">„${esc(say)}“</div>`:''}${note?`<div class="note">${esc(note)}</div>`:''}${manual}${st.panel?st.panel():''}${st.acts?'<div class="note">Aktionen: Person auf dem Tisch antippen.</div>':''}
- <div class="nav"><button data-x="prev" ${ph.i===0?'disabled':''}>Zurück</button><button class="pri" data-x="next">${ph.i===ph.ids.length-1?(ph.k==='night'?'Weiter zum Morgen':'Nacht beginnen'):'Weiter'}</button></div>
+ const direct=(st.acts||[]).filter(a=>!(a.hide&&a.hide({alive:true}))).length===1;const manual=roles.some(r=>freeSlots(r)>0)?`<div class="note">Rolle noch offen: ${direct?'Lange drücken':'Tippe'} auf die Person, die aufwacht, und trage „${roles.filter(r=>freeSlots(r)>0).map(r=>R[r].n).join('“ / „')}“ ein.</div>`:'';
+ $('stepcard').innerHTML=`<div class="phase"><span>${ph.k==='night'?'Nacht':'Tag'} ${ph.n} · Schritt ${ph.i+1}/${ph.ids.length}</span>${tag}</div><h2>${esc(st.t)}</h2>${say?`<div class="say">„${esc(say)}“</div>`:''}${note?`<div class="note">${esc(note)}</div>`:''}${manual}${st.panel?st.panel():''}${tapHint(st)}${(()=>{const m=missing();if(!m.length)return'';const armed=skipArm===stepKey();return`<div class="res ${armed?'stop':'warn'}">${m.map(esc).join('<br>')}${armed?'<br>Wirklich weiter?':''}</div>`})()}
+ <div class="nav"><button data-x="prev" ${ph.i===0?'disabled':''}>Zurück</button><button class="${skipArm===stepKey()&&missing().length?'red':'pri'}" data-x="next">${skipArm===stepKey()&&missing().length?'Trotzdem weiter':ph.i===ph.ids.length-1?(ph.k==='night'?'Weiter zum Morgen':'Nacht beginnen'):'Weiter'}</button></div>
  <div class="steplist">${ph.ids.map((x,i)=>`<span class="${i===ph.i?'cur':i<ph.i?'done':''}">${esc(STEP[x].t.replace(/^(Die|Der|Das) /,''))}</span>`).join('')}</div>
  <details class="log"><summary>Protokoll (${S.log.length})</summary><ol>${S.log.slice().reverse().map(l=>`<li><b>${esc(l.t)}</b>${esc(l.m)}</li>`).join('')}</ol></details>`}
 
@@ -584,7 +611,8 @@ $('tools').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(
  if(t==='undo')undo();if(t==='lock')act(()=>S.locked=!S.locked);if(t==='deal')dealPanel();if(t==='roles')rolesPanel();if(t==='menu')menuPanel();
  if(t==='peek'){S.revealUntil=Date.now()+5000;render();setTimeout(render,5050)}});
 $('v-game').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
- if(x==='next')nextStep();else if(x==='prev')prevStep();
+ if(x==='next')tryNext();else if(x==='prev'){skipArm=null;prevStep()}
+ else if(x==='novote')act(()=>{S.voted=true;log('Niemand wurde hingerichtet')});
  else if(x==='dawn')act(()=>applyDawn());
  else if(x==='infect')act(()=>S.night.infect=!S.night.infect);
  else if(x==='ws')act(()=>{S.wsSide=b.dataset.v;log(`Wolfshund wählt: ${b.dataset.v==='wolf'?'Werwölfe':'Dorf'}`)});
@@ -596,11 +624,13 @@ $('v-game').addEventListener('click',e=>{const b=e.target.closest('[data-x]');if
 
 /* Ziehen & Antippen auf dem Tisch */
 function boardEvents(el){let drag=null;
- el.addEventListener('pointerdown',e=>{const t=e.target.closest('.tok');if(!t)return;drag={t,id:t.dataset.p,sx:e.clientX,sy:e.clientY,moved:false,r:el.getBoundingClientRect()};t.setPointerCapture(e.pointerId)});
- el.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)<7)return;if(S.locked)return;drag.moved=true;const x=Math.min(.97,Math.max(.03,(e.clientX-drag.r.left)/drag.r.width)),y=Math.min(.96,Math.max(.04,(e.clientY-drag.r.top)/drag.r.height));drag.t.style.left=x*100+'%';drag.t.style.top=y*100+'%';drag.x=x;drag.y=y});
- const end=e=>{if(!drag)return;const d=drag;drag=null;if(d.moved){act(()=>{const p=P(d.id);p.x=d.x;p.y=d.y;S.auto=false})}else if(e.type==='pointerup')openSheet(d.id)};
+ el.addEventListener('contextmenu',e=>{if(e.target.closest('.tok'))e.preventDefault()});
+ el.addEventListener('pointerdown',e=>{const t=e.target.closest('.tok');if(!t)return;if(e.button===2){openSheet(t.dataset.p);return}drag={t,id:t.dataset.p,sx:e.clientX,sy:e.clientY,moved:false,r:el.getBoundingClientRect()};drag.lp=setTimeout(()=>{if(drag&&!drag.moved){drag.long=true;if(navigator.vibrate)try{navigator.vibrate(30)}catch{}openSheet(drag.id)}},550);t.setPointerCapture(e.pointerId)});
+ el.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;if(!drag.moved&&Math.hypot(dx,dy)<7)return;if(S.locked)return;drag.moved=true;clearTimeout(drag.lp);const x=Math.min(.97,Math.max(.03,(e.clientX-drag.r.left)/drag.r.width)),y=Math.min(.96,Math.max(.04,(e.clientY-drag.r.top)/drag.r.height));drag.t.style.left=x*100+'%';drag.t.style.top=y*100+'%';drag.x=x;drag.y=y});
+ const end=e=>{if(!drag)return;const d=drag;drag=null;clearTimeout(d.lp);if(d.long)return;if(d.moved){act(()=>{const p=P(d.id);p.x=d.x;p.y=d.y;S.auto=false})}else if(e.type==='pointerup')tapPlayer(d.id)};
  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end)}
 boardEvents($('boardSetup'));boardEvents($('boardGame'));
+$('toast').addEventListener('click',e=>{if(e.target.closest('[data-undo]')){$('toast').classList.add('hide');undo()}});
 
 /* ===================== Online: Spielleiter (Host) ===================== */
 let peer=null,net={st:'aus'};const conns=new Map();
